@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!--
+    Zhessty logo: an upright light lemon (for dark backgrounds) with a bishop-style groove (mirrored: the cut is on the left).
+    Edit by hand: every shape is a plain number.
+      body    <ellipse>   rx = width/2, ry = height/2 (centre 48,50)
+      nubs    two <path>s at the top and bottom
+      groove  <line>      starts outside the left edge and stops inside the lemon
+                          (x1,y1 = start, x2,y2 = end, stroke-width = thickness)
+    The groove is cut out with a mask, so it is truly transparent.
+  -->
+  <defs>
+    <mask id="groove" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
+      <rect width="96" height="96" fill="#fff"/>
+      <line x1="8" y1="14" x2="51" y2="57" stroke="#000" stroke-width="7.5" stroke-linecap="butt"/>
+    </mask>
+  </defs>
+  <g fill="#f8f8f8" mask="url(#groove)">
+    <ellipse cx="48" cy="50" rx="28" ry="34"/>
+    <path d="M41 19 C41 14 44 11 48 9 C52 11 55 14 55 19 Z"/>
+    <path d="M41 81 C41 86 44 89 48 91 C52 89 55 86 55 81 Z"/>
+  </g>
+</svg>
