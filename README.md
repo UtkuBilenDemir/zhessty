@@ -12,6 +12,8 @@
 
 Turn the chessboard diagrams in your books, papers and scans (PDF, EPUB, web pages, photos) into a real, playable board inside Zotero: branches, comments, live Stockfish analysis and move grades. Everything runs locally. Formerly *Zhess*.
 
+Built on other people's work: [Stockfish](https://github.com/official-stockfish/Stockfish) (through [Stockfish.js](https://github.com/nmrugg/stockfish.js)) for the analysis, [fenshot](https://github.com/scoriiu/fenshot) for reading diagrams, and [cm-chessboard](https://github.com/shaack/cm-chessboard) and [chess.js](https://github.com/jhlywa/chess.js) for the board and the rules. Thank you all; full credits [below](#thanks).
+
 <p align="center">
 
 <a href="https://github.com/sponsors/UtkuBilenDemir"><img src="https://img.shields.io/badge/please%20give%20me%20money+-111111?style=flat-square" alt="please give me money+"></a>
