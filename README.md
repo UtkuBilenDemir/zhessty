@@ -21,6 +21,12 @@ Built on other people's work: [Stockfish](https://github.com/official-stockfish/
 </p>
 
 <p align="center">
+<img src="docs/assets/demo.gif" alt="Live Stockfish analysis beside a PDF diagram: engine arrows, three clickable lines and graded moves" width="900">
+</p>
+
+*Live analysis next to the page. [Download the 3-minute demo video](https://github.com/UtkuBilenDemir/zhessty/releases/download/v0.7.0/zhessty-demo.mp4).*
+
+<p align="center">
 <img src="docs/assets/screenshot-workspace.png" alt="The Zhessty workspace: saved studies on the left, a large board with engine arrows, three clickable analysis lines, a move grade and the move tree on the right" width="900">
 </p>
 
