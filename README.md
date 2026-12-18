@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/0cbe3e7b-c430-4f18-a4ac-e97a3f1b393e
 
 # Zhessty - `Z`otero plugin for c`hess` investigations with s`t`ockfish-assisted anal`y`sis
 
-Turn the chessboard diagrams in your books, papers and scans (PDF, EPUB, web pages, photos) into a real, playable board inside Zotero: branches, comments, live Stockfish analysis and move grades. Everything runs locally. Formerly *Zhess*.
+Turn the chessboard diagrams in your books and papers (PDF and EPUB, or a screenshot of any diagram) into a real, playable board inside Zotero: branches, comments, live Stockfish analysis and move grades. Everything runs locally. Formerly *Zhess*.
 
 Built on other people's work: [Stockfish](https://github.com/official-stockfish/Stockfish) (through [Stockfish.js](https://github.com/nmrugg/stockfish.js)) for the analysis, [fenshot](https://github.com/scoriiu/fenshot) for reading diagrams, and [cm-chessboard](https://github.com/shaack/cm-chessboard) and [chess.js](https://github.com/jhlywa/chess.js) for the board and the rules. Thank you all; full credits [below](#thanks).
 
@@ -72,9 +72,9 @@ Tested on Zotero 10 (macOS). This is a beta: it works for me, and I would like t
 2. `Tools` → `Zhessty` → `Diagram on this EPUB Page` (also in the reader's right-click menu). Zhessty takes the diagram you right-clicked, or the largest one visible on the page, and opens it in the **side pane** next to the text.
 3. Confirm the position and study it as usual. The first `Save moves & comments` also adds a small **note annotation at the diagram** (starting with `♞ Zhessty study`). It shows in the annotation sidebar: click it to jump back to that page, right-click it → `Open diagram in Zhessty` to pick the study up where you left it. The study itself is a note under the book.
 
-## From any other format (web pages, scans, photos)
+## From a screenshot or image (newer, less tested)
 
-Zotero only draws image annotations in PDFs, so for everything else Zhessty takes the diagram as an **image**:
+Zotero only draws image annotations in PDFs, so for anything else Zhessty takes the diagram as an **image**. This is the newest part and the least tested: it has been tried with a clean screenshot, not yet with photos, scans or web pages, so those may need corrections after recognition:
 
 1. Select the book or paper in your library (or open it in a reader tab). The study is saved as a note under it.
 2. Copy or screenshot the diagram. On macOS: `Control` + `Command` + `Shift` + `4`, drag over the diagram.
