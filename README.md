@@ -33,8 +33,6 @@ Built on other people's work: [Stockfish](https://github.com/official-stockfish/
 </p>
 
 
-Uploading zhessty-demo-github.mp4…
-
 
 *Live analysis next to the page. [Download the 3-minute demo video](https://github.com/UtkuBilenDemir/zhessty/releases/download/v0.7.0/zhessty-demo.mp4).*
 
