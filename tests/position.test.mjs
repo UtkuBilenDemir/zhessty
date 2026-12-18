@@ -1,0 +1,196 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import { Chess } from "chess.js";
+import {
+  appendMoveToTree,
+  branchNeighbor,
+  candidateFen,
+  createEmptyTree,
+  investigationSnapshot,
+  investigationToPgn,
+  pathToNode,
+  play,
+  replayLine,
+  treeMainLine,
+  validateInvestigation,
+  validatedGame,
+} from "../src/position.mjs";
+
+const placement = "4k3/8/8/8/8/8/4P3/4K3";
+
+test("turn is explicitly supplied, not guessed from the image", () => {
+  assert.equal(validatedGame(candidateFen(placement, "b")).turn(), "b");
+  assert.equal(validatedGame(candidateFen(placement, "w")).turn(), "w");
+  assert.throws(() => candidateFen(placement), /Choose a side/);
+});
+
+test("only the correct side can play; play alternates turns", () => {
+  const game = validatedGame(candidateFen(placement, "w"));
+  assert.throws(() => play(game, "e8", "e7"));
+  assert.equal(play(game, "e2", "e4").side, "b");
+  assert.equal(play(game, "e8", "e7").side, "w");
+});
+
+test("castling is not inferred from a snapshot", () => {
+  const game = validatedGame(candidateFen("r3k2r/8/8/8/8/8/8/R3K2R", "w"));
+  assert.equal(game.moves({ square: "e1" }).includes("O-O"), false);
+});
+
+test("reviewing a move preserves the later line until a new move replaces it", () => {
+  const start = candidateFen(placement, "w");
+  const line = ["e4", "Ke7", "e5"];
+  const reviewed = replayLine(start, line, 1);
+  assert.equal(reviewed.history().join(" "), "e4");
+  assert.equal(line.join(" "), "e4 Ke7 e5");
+  const newMove = play(reviewed, "e8", "d7").move.san;
+  const branch = [...line.slice(0, reviewed.history().length - 1), newMove];
+  assert.equal(branch.join(" "), "e4 Kd7");
+  assert.equal(replayLine(start, branch).history().join(" "), "e4 Kd7");
+});
+
+test("a black-to-move investigation retains its starting move number", () => {
+  const start = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+  const game = replayLine(start, ["Kd7"]);
+  assert.equal(replayLine(start, [], 0).moveNumber(), 12);
+  assert.equal(game.history()[0], "Kd7");
+  assert.equal(game.moveNumber(), 13);
+});
+
+test("a saved v1 investigation migrates to a tree at the reviewed move", () => {
+  const saved = validateInvestigation({
+    startFen: candidateFen(placement, "w"),
+    line: ["e4", "Ke7", "e5"],
+    cursorPly: 1,
+    annotationKey: "ABCDEFGH",
+    page: "89",
+  });
+  assert.equal(saved.version, 2);
+  assert.deepEqual(treeMainLine(saved.tree), ["e4", "Ke7", "e5"]);
+  assert.deepEqual(pathToNode(saved.tree, saved.currentNodeId), ["e4"]);
+  assert.equal(
+    investigationSnapshot(saved),
+    investigationSnapshot({ startFen: saved.startFen, tree: saved.tree, currentNodeId: saved.currentNodeId })
+  );
+});
+
+test("playing an alternative move branches instead of replacing the line", () => {
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  const ke7 = appendMoveToTree(tree, e4, "Ke7");
+  assert.equal(appendMoveToTree(tree, "root", "e4"), e4);
+  const d4 = appendMoveToTree(tree, "root", "d4");
+  assert.notEqual(d4, e4);
+  assert.equal(tree.children.length, 2);
+  assert.deepEqual(treeMainLine(tree), ["e4", "Ke7"]);
+  assert.deepEqual(pathToNode(tree, ke7), ["e4", "Ke7"]);
+  assert.deepEqual(pathToNode(tree, d4), ["d4"]);
+  assert.equal(branchNeighbor(tree, e4, 1), d4);
+  assert.equal(branchNeighbor(tree, d4, -1), e4);
+  assert.equal(branchNeighbor(tree, d4, 1), null);
+  assert.equal(branchNeighbor(tree, ke7, 1), d4);
+});
+
+test("branch navigation from a saved line's tip finds the nearest earlier fork", () => {
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  const ke7 = appendMoveToTree(tree, e4, "Ke7");
+  const kd7 = appendMoveToTree(tree, e4, "Kd7");
+  const e5 = appendMoveToTree(tree, ke7, "e5");
+  const d4 = appendMoveToTree(tree, "root", "d4");
+  assert.equal(branchNeighbor(tree, e5, 1), kd7);
+  assert.equal(branchNeighbor(tree, kd7, -1), ke7);
+  assert.equal(branchNeighbor(tree, kd7, 1), d4);
+  assert.equal(branchNeighbor(tree, "root", 1), null);
+});
+
+test("invalid branches and comments in saved trees are handled", () => {
+  const startFen = candidateFen(placement, "w");
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  tree.children[0].comment = "a push";
+  const saved = validateInvestigation({ startFen, tree, currentNodeId: e4 });
+  assert.equal(saved.tree.children[0].comment, "a push");
+  const bad = createEmptyTree();
+  bad.children.push({ id: "n1", san: "e9", comment: "", children: [] });
+  assert.throws(() => validateInvestigation({ startFen, tree: bad, currentNodeId: "n1" }));
+  assert.throws(() => validateInvestigation({ startFen, tree, currentNodeId: "missing" }), /does not exist/);
+});
+
+test("PGN export carries the FEN, variations and comments", () => {
+  const startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  tree.children[0].comment = "push {now}";
+  appendMoveToTree(tree, e4, "e5");
+  appendMoveToTree(tree, "root", "d4");
+  const pgn = investigationToPgn({
+    startFen, tree, annotationKey: "ABCDEFGH", attachmentKey: "HGFEDCBA", page: "89", annotationComment: "book note",
+  });
+  assert.ok(pgn.includes(`[FEN "${startFen}"]`));
+  assert.ok(pgn.includes('[ZhesstyAnnotation "ABCDEFGH"]'));
+  assert.ok(pgn.includes('[ZhesstyAnnotationComment "book note"]'));
+  assert.ok(pgn.includes("1. e4 {push now} (1. d4) e5"));
+  const loaded = new Chess();
+  loaded.loadPgn(pgn);
+  assert.deepEqual(loaded.history(), ["e4", "e5"]);
+});
+
+test("PGN export numbers a black-to-move start correctly", () => {
+  const startFen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+  const tree = createEmptyTree();
+  appendMoveToTree(tree, "root", "Kd7");
+  const pgn = investigationToPgn({ startFen, tree });
+  assert.ok(pgn.includes("12... Kd7"));
+});
+
+test("nested alternative continuations and their comments survive PGN output", () => {
+  const startFen = candidateFen(placement, "w");
+  const tree = createEmptyTree();
+  tree.comment = "Starting position";
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  appendMoveToTree(tree, e4, "Ke7");
+  const kd7 = appendMoveToTree(tree, e4, "Kd7");
+  tree.children[0].children[1].comment = "alternative reply";
+  appendMoveToTree(tree, kd7, "e5");
+  const pgn = investigationToPgn({ startFen, tree, annotationComment: "from Zotero" });
+  assert.match(pgn, /\{Annotation: from Zotero\} \{Starting position\}/);
+  assert.match(pgn, /1\. e4 Ke7 \(1\.\.\. Kd7 \{alternative reply\} 2\. e5\)/);
+});
+
+test("invalid saved investigations are rejected", () => {
+  const startFen = candidateFen(placement, "w");
+  assert.throws(() => validateInvestigation({ line: [] }), /starting position/);
+  assert.throws(() => validateInvestigation({ startFen, line: ["e9"] }));
+  assert.throws(() => validateInvestigation({ startFen, line: ["e4"], cursorPly: 2 }), RangeError);
+  assert.throws(() => validateInvestigation(null), /missing/);
+});
+
+import { investigationToPgn as pgnFor } from "../src/position.mjs";
+test("PGN names the source: a PDF page, or the image a free study came from", () => {
+  const tree = { id: "root", san: null, comment: "", children: [] };
+  const fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+  assert.match(pgnFor({ startFen: fen, tree, page: "90" }), /\[Source "PDF page 90"\]/);
+  assert.match(pgnFor({ startFen: fen, tree, page: "x", sourceLabel: "image from clipboard" }), /\[Source "image from clipboard"\]/);
+});
+
+import { removeNode as dropNode, countDescendants, appendMoveToTree as addMove, createEmptyTree as emptyTree } from "../src/position.mjs";
+test("deleting a move removes it and everything after it, and returns its parent", () => {
+  const tree = emptyTree();
+  const e4 = addMove(tree, "root", "e4");
+  const e5 = addMove(tree, e4, "e5");
+  addMove(tree, e5, "Nf3");
+  const c5 = addMove(tree, e4, "c5");                 // a variation at move 1
+  assert.equal(countDescendants(tree.children[0]), 3);
+  assert.equal(dropNode(tree, e5), e4);               // drops e5 and Nf3, keeps c5
+  assert.deepEqual(tree.children[0].children.map(n => n.san), ["c5"]);
+  assert.equal(dropNode(tree, c5), e4);
+  assert.deepEqual(tree.children[0].children, []);
+  assert.equal(dropNode(tree, e4), "root");
+  assert.deepEqual(tree.children, []);
+});
+
+test("the starting position and unknown moves cannot be deleted", () => {
+  const tree = emptyTree();
+  assert.throws(() => dropNode(tree, "root"), /starting position/);
+  assert.throws(() => dropNode(tree, "n99"), /does not exist/);
+});

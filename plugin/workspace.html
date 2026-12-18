@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Zhessty — Workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img class="logo" src="logo.svg" width="38" height="38" alt=""><div><span class="kicker">ZOTERO / CHESS</span><h1>Zhessty</h1></div></div>
+    <span class="header-actions"><button id="export-pgn" type="button" title="Write every saved study to one .pgn file (ChessBase, Lichess, SCID, …)">Export all as PGN…</button><button id="refresh" type="button">Refresh investigations</button></span>
+  </header>
+  <div class="layout">
+    <aside>
+      <h2>Investigations</h2>
+      <p class="hint">Saved studies from Zotero notes. Select one to analyse here, or open its source PDF.</p>
+      <div class="new-study" role="group" aria-label="Start a new study">
+        <span class="kicker">NEW STUDY · ANY FORMAT</span>
+        <div class="actions">
+          <button id="new-clipboard" type="button" title="Use an image you copied or screenshotted">From clipboard image</button>
+          <button id="new-file" type="button">From image file…</button>
+          <button id="new-blank" type="button">From a position (FEN)</button>
+        </div>
+        <p class="hint">Filed under the book or paper selected in Zotero (or open in a reader tab). Works for EPUBs, web pages, scans and photos: copy or screenshot the diagram first (macOS: Control + Command + Shift + 4).</p>
+      </div>
+      <input id="filter" type="search" placeholder="Find a book or page…" aria-label="Filter investigations">
+      <div id="list" aria-label="Saved investigations"></div>
+    </aside>
+    <main>
+      <div id="selection" role="status">Choose an investigation on the left.</div>
+      <iframe id="board-frame" title="Zhessty large analysis board"></iframe>
+    </main>
+  </div>
+  <script src="workspace.js"></script>
+</body>
+</html>

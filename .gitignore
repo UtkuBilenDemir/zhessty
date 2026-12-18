@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.xpi
+.DS_Store
+* 2*
+docs/internal/

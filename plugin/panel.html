@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zhessty</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <main>
+    <header><div class="brand"><img class="logo" src="logo.svg" width="34" height="34" alt=""><div><span class="kicker">ZOTERO / CHESS</span><h1>Zhessty</h1></div></div><button id="workspace" class="secondary" type="button">Workspace ↗</button><button id="close" class="secondary" aria-label="Close panel">×</button></header>
+    <div id="status" role="status">Select a diagram annotation to begin.</div>
+    <div id="board" aria-label="Interactive chess board"></div>
+    <section id="setup">
+      <label for="fen">Position</label>
+      <input id="fen" spellcheck="false" aria-label="FEN position">
+      <div class="turn">
+        <span class="kicker">SIDE TO MOVE</span>
+        <button id="white" class="secondary" type="button">White</button>
+        <button id="black" class="secondary" type="button">Black</button>
+      </div>
+      <p class="hint">A diagram cannot prove the side to move or castling rights. Confirm the position before playing.</p>
+      <button id="start" disabled type="button">Start playing</button>
+      <button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button>
+    </section>
+    <section id="play" hidden>
+      <div class="save-bar">
+        <button id="save" type="button">Save moves & comments</button>
+        <span id="save-state" role="status">Not saved yet.</span>
+      </div>
+      <p class="hint">Changes are saved only when you click the button above. Saving updates this diagram’s Zhessty note—not its annotation comment.</p>
+      <section id="analysis" aria-label="Engine analysis">
+        <div class="engine-heading"><span class="kicker">STOCKFISH 19 · LOCAL ANALYSIS</span><button id="analyse" class="secondary" type="button" aria-pressed="false">Live analysis: off</button></div>
+        <label class="check" for="arrows-toggle"><input id="arrows-toggle" type="checkbox" checked> Show arrows for engine moves</label>
+        <div id="engine-result" role="status">Turn on live analysis to follow the board with Stockfish. Evaluations are White-relative.</div>
+        <p id="grade-summary" class="grade-summary" hidden></p>
+        <p class="hint">With live analysis on, every move in the tree is graded against the engine’s best move once both positions have been evaluated: Top, Strong, Good, Subpar, Error, Blunder. Click a line’s moves to play them on the board.</p>
+      </section>
+      <div class="moves-heading"><span class="kicker">MOVE TREE · CLICK A MOVE TO GO THERE</span></div>
+      <div class="tree-navigation" aria-label="Move tree navigation">
+        <button id="back" class="secondary" type="button">← Previous move</button>
+        <button id="forward" class="secondary" type="button">Next move →</button>
+      </div>
+      <div class="tree-navigation" aria-label="Branch navigation">
+        <button id="previous-branch" class="secondary" type="button">← Branch</button>
+        <span id="branch-state" role="status">Starting position</span>
+        <button id="next-branch" class="secondary" type="button">Branch →</button>
+      </div>
+      <div id="moves" aria-label="Move history" aria-live="polite"></div>
+      <p class="hint">To create a branch, select an earlier move and play a different reply on the board. Click a variation in the move tree, or use Branch ← / → to switch between replies.</p>
+      <label id="comment-label" for="comment">Comment on starting position</label>
+      <textarea id="comment" rows="3" placeholder="Write a comment here…"></textarea>
+      <p id="comment-hint" class="hint">Type here, then click “Save moves & comments” above. Each move has its own comment.</p>
+      <div class="controls"><button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button><button id="delete-branch" class="secondary danger" type="button" title="Delete the selected move and everything after it">Delete move</button><button id="position-start" class="secondary" type="button">Go to start</button><button id="edit" class="secondary" type="button">Edit position</button><button id="fresh" class="secondary" type="button">New investigation</button><button id="copy-pgn" class="secondary" type="button">Copy PGN</button></div>
+      <textarea id="pgn-output" rows="6" readonly hidden aria-label="PGN to copy"></textarea>
+    </section>
+    <p id="page" class="hint"></p>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

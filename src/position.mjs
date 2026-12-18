@@ -1,0 +1,277 @@
+import { Chess } from "chess.js";
+
+// An image records pieces, not turn, castling history or en passant.
+export function candidateFen(placement, turn) {
+  if (!["w", "b"].includes(turn)) throw new Error("Choose a side to move.");
+  return `${placement} ${turn} - - 0 1`;
+}
+
+export function validatedGame(fen) {
+  const game = new Chess(fen.trim());
+  if (game.isCheckmate() || game.isStalemate()) return game;
+  return game;
+}
+
+export function play(game, from, to, promotion = "q") {
+  const move = game.move({ from, to, promotion });
+  return { move, fen: game.fen(), side: game.turn() };
+}
+
+export function replayLine(startFen, line, ply = line.length) {
+  const game = new Chess(startFen);
+  if (!Number.isInteger(ply) || ply < 0 || ply > line.length) throw new RangeError("Invalid move index.");
+  for (const san of line.slice(0, ply)) game.move(san);
+  return game;
+}
+
+export function createEmptyTree() {
+  return { id: "root", san: null, comment: "", children: [] };
+}
+
+function normalizeNode(node, chess, isRoot, seen) {
+  if (!node || typeof node !== "object") throw new Error("Invalid investigation tree node.");
+  if (typeof node.id !== "string" || !node.id) throw new Error("Investigation node is missing an id.");
+  if (seen.has(node.id)) throw new Error("Investigation tree has duplicate node ids.");
+  seen.add(node.id);
+  if (seen.size > 10000) throw new RangeError("Investigation tree is too large.");
+  if (isRoot) {
+    node.san = null;
+  } else {
+    if (typeof node.san !== "string" || !node.san) throw new Error("Investigation node is missing a move.");
+    chess.move(node.san);
+  }
+  node.comment = typeof node.comment === "string" ? node.comment : "";
+  if (!Array.isArray(node.children)) node.children = [];
+  for (const child of node.children) normalizeNode(child, new Chess(chess.fen()), false, seen);
+  return node;
+}
+
+export function validateTree(tree, startFen) {
+  if (!tree || typeof tree !== "object") throw new Error("Saved investigation has no move tree.");
+  normalizeNode(tree, new Chess(startFen), true, new Set());
+  return tree;
+}
+
+export function pathToNode(tree, nodeId) {
+  const parents = new Map();
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    for (const child of node.children || []) {
+      parents.set(child.id, node);
+      stack.push(child);
+    }
+  }
+  if (nodeId !== tree.id && !parents.has(nodeId)) throw new Error("Investigation node does not exist.");
+  const path = [];
+  let current = nodeId;
+  while (current !== tree.id) {
+    const parent = parents.get(current);
+    path.unshift(parent.children.find(child => child.id === current).san);
+    current = parent.id;
+  }
+  return path;
+}
+
+export function treeMainLine(tree) {
+  const line = [];
+  let node = tree;
+  while (node?.children?.length) {
+    node = node.children[0];
+    line.push(node.san);
+  }
+  return line;
+}
+
+export function branchNeighbor(tree, nodeId, offset) {
+  if (!Number.isInteger(offset) || !offset) return null;
+  const ancestors = [];
+  const visit = (node) => {
+    if (node.id === nodeId) return true;
+    for (const [index, child] of node.children.entries()) {
+      ancestors.push({ parent: node, index });
+      if (visit(child)) return true;
+      ancestors.pop();
+    }
+    return false;
+  };
+  if (!visit(tree)) return null;
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const { parent, index } = ancestors[i];
+    const sibling = parent.children[index + offset];
+    if (sibling) return sibling.id;
+  }
+  return null;
+}
+
+export function appendMoveToTree(tree, currentId, san) {
+  const nodes = new Map();
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    nodes.set(node.id, node);
+    for (const child of node.children || []) stack.push(child);
+  }
+  const current = nodes.get(currentId);
+  if (!current) throw new Error("Investigation node does not exist.");
+  const existing = (current.children || []).find(child => child.san === san);
+  if (existing) return existing.id;
+  let max = 0;
+  for (const id of nodes.keys()) {
+    const match = /^n(\d+)$/.exec(id);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  let next = max + 1;
+  while (nodes.has(`n${next}`)) next += 1;
+  const id = `n${next}`;
+  current.children = [...(current.children || []), { id, san, comment: "", children: [] }];
+  return id;
+}
+
+/** Remove a move and everything after it. Returns the id of the node to continue from (its parent). */
+export function removeNode(tree, nodeId) {
+  if (nodeId === tree.id) throw new Error("The starting position cannot be deleted.");
+  const walk = parent => {
+    const index = parent.children.findIndex(child => child.id === nodeId);
+    if (index >= 0) {
+      parent.children.splice(index, 1);
+      return parent.id;
+    }
+    for (const child of parent.children) {
+      const found = walk(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  const parentId = walk(tree);
+  if (!parentId) throw new Error("Investigation node does not exist.");
+  return parentId;
+}
+
+/** How many moves come after this node, across all its variations. */
+export function countDescendants(node) {
+  let count = 0;
+  const stack = [...(node.children || [])];
+  while (stack.length) {
+    const next = stack.pop();
+    count += 1;
+    stack.push(...(next.children || []));
+  }
+  return count;
+}
+
+function migrateLineToTree(startFen, line, cursorPly) {
+  replayLine(startFen, line, line.length);
+  const root = createEmptyTree();
+  let parent = root;
+  const nodes = [root];
+  line.forEach((san, index) => {
+    const node = { id: `n${index + 1}`, san, comment: "", children: [] };
+    parent.children.push(node);
+    nodes.push(node);
+    parent = node;
+  });
+  return { tree: root, currentNodeId: nodes[cursorPly].id };
+}
+
+export function validateInvestigation(data) {
+  if (!data || typeof data !== "object") throw new Error("Saved investigation is missing.");
+  if (typeof data.startFen !== "string" || !data.startFen.trim()) throw new Error("Saved investigation has no starting position.");
+  const startFen = validatedGame(data.startFen).fen();
+  let tree;
+  let currentNodeId;
+  if (data.tree && typeof data.tree === "object") {
+    tree = validateTree(data.tree, startFen);
+    if (typeof data.currentNodeId === "string" && data.currentNodeId) {
+      pathToNode(tree, data.currentNodeId);
+      currentNodeId = data.currentNodeId;
+    } else {
+      let node = tree;
+      while (node.children.length) node = node.children[0];
+      currentNodeId = node.id;
+    }
+  } else if (Array.isArray(data.line)) {
+    const line = data.line.map(san => String(san));
+    const cursorPly = data.cursorPly == null ? line.length : data.cursorPly;
+    if (!Number.isInteger(cursorPly) || cursorPly < 0 || cursorPly > line.length) {
+      throw new RangeError("Saved investigation cursor is outside its move line.");
+    }
+    ({ tree, currentNodeId } = migrateLineToTree(startFen, line, cursorPly));
+  } else {
+    throw new Error("Saved investigation has no move tree or line.");
+  }
+  return {
+    version: 2,
+    startFen,
+    tree,
+    currentNodeId,
+    annotationKey: data.annotationKey || null,
+    attachmentKey: data.attachmentKey || null,
+    page: data.page || "?",
+    annotationComment: data.annotationComment || "",
+    savedAt: data.savedAt || null,
+  };
+}
+
+export function investigationSnapshot(data) {
+  return JSON.stringify({ startFen: data.startFen, tree: data.tree, currentNodeId: data.currentNodeId });
+}
+
+function pgnHeaderValue(value) {
+  return String(value ?? "").replace(/["\r\n]+/g, " ").trim();
+}
+
+function pgnCommentText(comment) {
+  return String(comment || "").replace(/[{}]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export function investigationToPgn({ startFen, tree, annotationKey = "", attachmentKey = "", page = "?", annotationComment = "", savedAt = null, sourceLabel = "" }) {
+  const canonicalFen = validatedGame(startFen).fen();
+  const sequence = (parent, chessIn) => {
+    const game = new Chess(chessIn.fen());
+    let node = parent;
+    let first = true;
+    let afterWhite = false;
+    const out = [];
+    while (node.children?.length) {
+      const main = node.children[0];
+      const turn = game.turn();
+      const number = game.moveNumber();
+      const prefix = turn === "w" ? `${number}. ` : first || !afterWhite ? `${number}... ` : "";
+      const before = new Chess(game.fen());
+      game.move(main.san);
+      out.push(prefix + main.san);
+      const comment = pgnCommentText(main.comment);
+      if (comment) out.push(`{${comment}}`);
+      for (const alternative of node.children.slice(1)) {
+        out.push(`(${sequence({ children: [alternative] }, before)})`);
+      }
+      node = main;
+      first = false;
+      afterWhite = turn === "w";
+    }
+    return out.join(" ");
+  };
+  const rootComment = pgnCommentText(tree.comment);
+  const annotationNote = pgnCommentText(annotationComment);
+  const moveText = [annotationNote ? `{Annotation: ${annotationNote}}` : "", rootComment ? `{${rootComment}}` : "", sequence(tree, new Chess(canonicalFen))]
+    .filter(Boolean)
+    .join(" ");
+  const date = (savedAt || new Date().toISOString()).slice(0, 10).replace(/-/g, ".");
+  const headers = [
+    `[Event "Zhessty investigation"]`,
+    `[Site "Zotero / Zhessty"]`,
+    `[Date "${date}"]`,
+    `[Round "-"]`,
+    `[White "?"]`,
+    `[Black "?"]`,
+    `[Result "*"]`,
+    `[SetUp "1"]`,
+    `[FEN "${canonicalFen}"]`,
+  ];
+  if (annotationKey) headers.push(`[ZhesstyAnnotation "${pgnHeaderValue(annotationKey)}"]`);
+  if (attachmentKey) headers.push(`[ZhesstyAttachment "${pgnHeaderValue(attachmentKey)}"]`);
+  headers.push(`[Source "${sourceLabel ? pgnHeaderValue(sourceLabel) : `PDF page ${pgnHeaderValue(page)}`}"]`);
+  if (annotationNote) headers.push(`[ZhesstyAnnotationComment "${pgnHeaderValue(annotationNote)}"]`);
+  return `${headers.join("\n")}\n\n${moveText} *\n`;
+}
