@@ -1,11 +1,3 @@
-
-
-https://github.com/user-attachments/assets/243e789b-8f58-469e-9469-6543ec1c621e
-
-
-
-https://github.com/user-attachments/assets/0cbe3e7b-c430-4f18-a4ac-e97a3f1b393e
-
 > [!CAUTION]
 > **This project has been heavily vibecoded.**
 
@@ -28,13 +20,7 @@ Built on other people's work: [Stockfish](https://github.com/official-stockfish/
 
 </p>
 
-<p align="center">
-<img src="docs/assets/demo.gif" alt="Live Stockfish analysis beside a PDF diagram: engine arrows, three clickable lines and graded moves" width="900">
-</p>
-
-
-
-*Live analysis next to the page. [Download the 3-minute demo video](https://github.com/UtkuBilenDemir/zhessty/releases/download/v0.7.0/zhessty-demo.mp4).*
+https://github.com/user-attachments/assets/0cbe3e7b-c430-4f18-a4ac-e97a3f1b393e
 
 <p align="center">
 <img src="docs/assets/screenshot-workspace.png" alt="The Zhessty workspace: saved studies on the left, a large board with engine arrows, three clickable analysis lines, a move grade and the move tree on the right" width="900">
