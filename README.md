@@ -53,7 +53,7 @@ Tested on Zotero 10 (macOS). This is a beta: it works for me, and I would like t
 ## From an EPUB
 
 1. Open the EPUB in Zotero and scroll so the diagram is on screen.
-2. `Tools` → `Zhessty` → `Diagram on this EPUB Page` (also in the reader's right-click menu). Zhessty takes the diagram you right-clicked, or the largest one visible on the page, and opens it in the **side pane** next to the text.
+2. `Tools` → `Zhessty` → `Diagram on this EPUB Page` (also in the reader's right-click menu). Zhessty takes the diagram you right-clicked, or the largest one visible on the page, and opens it in the **side pane** next to the text (if it does not, a workaround is to zoom in up until only one board is remains on the page).
 3. Confirm the position and study it as usual. The first `Save moves & comments` also adds a small **note annotation at the diagram** (starting with `♞ Zhessty study`). It shows in the annotation sidebar: click it to jump back to that page, right-click it → `Open diagram in Zhessty` to pick the study up where you left it. The study itself is a note under the book.
 
 ## From a screenshot or image (newer, less tested)
@@ -61,7 +61,7 @@ Tested on Zotero 10 (macOS). This is a beta: it works for me, and I would like t
 Zotero only draws image annotations in PDFs, so for anything else Zhessty takes the diagram as an **image**. This is the newest part and the least tested: it has been tried with a clean screenshot, not yet with photos, scans or web pages, so those may need corrections after recognition:
 
 1. Select the book or paper in your library (or open it in a reader tab). The study is saved as a note under it.
-2. Copy or screenshot the diagram. On macOS: `Control` + `Command` + `Shift` + `4`, drag over the diagram.
+2. Copy or screenshot the diagram. 
 3. `Tools` → `Zhessty` → `Diagram from Clipboard Image`, or right-click in the reader → `Open clipboard image in Zhessty`. With a reader open it appears in the side pane, otherwise in the workspace. In the workspace you can also use `From clipboard image`, `From image file…`, or `From a position (FEN)` if you would rather type it.
 
 Studies not tied to a PDF annotation are listed in the workspace with their source (`EPUB diagram`, `image from clipboard`, …) and `Open the book` / `Show in library` instead of `Open PDF at page`. For EPUB studies, `Open the book` jumps to the annotation.
@@ -93,14 +93,12 @@ Turn on **Live analysis** and Stockfish 19 follows the board as you move.
 | Error | ≥ 100 |
 | Blunder | ≥ 300 |
 
-A forced mate counts as ±100000. The scale and colours follow the one I use in my own chess-training project, Vizier.
-
 # Good to know
 
-- The bundled engine is Stockfish 19 *lite*, single-threaded WebAssembly: far stronger than any human, weaker than a desktop build. Your computer decides how deep it gets.
-- Diagram recognition is a small neural network, not magic. Scanned or unusual diagrams can need corrections. EPUB diagrams are read from the page as images; diagrams drawn as text or vector graphics rather than pictures are not picked up.
+- The bundled engine is Stockfish 19 *lite*, single-threaded WebAssembly.
+- Scanned or unusual diagrams can need corrections. EPUB diagrams are read from the page as images; diagrams drawn as text or vector graphics rather than pictures are not picked up.
 - Nothing is sent anywhere: no telemetry, no account, no network calls by the plugin. Zotero itself checks GitHub for updates.
-- Zhessty never edits PDFs and does not read their text.
+- Zhessty never edits PDFs and does not read their text, your chess secrets are safe.
 - Unsaved changes are kept until you save or confirm discarding them.
 - Investigations are ordinary Zotero notes, so they sync like any note. Move grades are computed on demand (and cached locally); they are not written into your notes.
 
@@ -130,6 +128,6 @@ Zhessty is mostly other people's work, assembled. Thank you:
 
 GPL-3.0-or-later (see `LICENSE`), because it ships [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0). Also bundled: [fenshot](https://github.com/scoriiu/fenshot) with its model (MIT), ONNX Runtime Web (MIT), [cm-chessboard](https://github.com/shaack/cm-chessboard) (MIT), chess.js (BSD-2-Clause) and the Wikimedia standard piece set by Cburnett and Rfc1394 (CC BY-SA 3.0). Authors, licences, the Stockfish.js modification notice and source links are in [`NOTICE.md`](NOTICE.md).
 
-Independent project, not affiliated with or endorsed by Zotero, Stockfish, Chess.com or Lichess. Stockfish is named only to identify the engine.
+Independent project, not affiliated with or endorsed by Zotero, Stockfish etc.
 
 Issues and pull requests are welcome.
