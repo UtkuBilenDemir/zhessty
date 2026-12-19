@@ -93,6 +93,13 @@ Turn on **Live analysis** and Stockfish 19 follows the board as you move.
 
 *The workspace: your saved studies, a large board with engine arrows, clickable lines and graded moves.*
 
+# Safety
+
+- Zhessty never edits your PDFs or EPUBs and does not read their text.
+- It saves only through Zotero's own item API (new notes, and on EPUBs one small note annotation that it creates itself), never by writing to `zotero.sqlite` directly.
+- Your existing annotations and their comments are left alone. A study is a separate note under the book, so deleting it never touches your reading.
+- A backup is always a good idea before trying any plugin, this one included.
+
 # Good to know
 
 - The bundled engine is Stockfish 19 *lite*, single-threaded WebAssembly.
