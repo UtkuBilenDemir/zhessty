@@ -2,10 +2,11 @@ import { Chess } from "chess.js";
 
 // An image records pieces, not turn, castling history or en passant. The side
 // to move and the castling rights that still exist are chosen by the user.
-export function candidateFen(placement, turn, castling = "-") {
+export function candidateFen(placement, turn, castling = "-", enPassant = "-") {
   if (!["w", "b"].includes(turn)) throw new Error("Choose a side to move.");
   if (!/^(-|K?Q?k?q?)$/.test(castling) || castling === "") throw new Error("Invalid castling rights.");
-  return `${placement} ${turn} ${castling} - 0 1`;
+  if (!/^(-|[a-h][36])$/.test(enPassant)) throw new Error("Invalid en passant square.");
+  return `${placement} ${turn} ${castling} ${enPassant} 0 1`;
 }
 
 function pieceAt(placement, square) {
@@ -32,6 +33,27 @@ export function castlingOptions(placement) {
     k: at("e8") === "k" && at("h8") === "r",
     q: at("e8") === "k" && at("a8") === "r",
   };
+}
+
+/**
+ * En passant target squares that could exist right now: the side to move has a pawn beside an
+ * enemy pawn that could just have advanced two squares (both squares behind it empty).
+ */
+export function enPassantOptions(placement, turn) {
+  const at = square => pieceAt(String(placement || ""), square);
+  const files = "abcdefgh";
+  const out = [];
+  const white = turn === "w";
+  if (!white && turn !== "b") return out;
+  const [mine, theirs, pawnRank, behind, origin] = white ? ["P", "p", 5, 6, 7] : ["p", "P", 4, 3, 2];
+  for (let i = 0; i < 8; i += 1) {
+    const f = files[i];
+    if (at(`${f}${pawnRank}`) !== theirs) continue;
+    if (at(`${f}${behind}`) || at(`${f}${origin}`)) continue;
+    const neighbours = [files[i - 1], files[i + 1]].filter(Boolean);
+    if (neighbours.some(n => at(`${n}${pawnRank}`) === mine)) out.push(`${f}${behind}`);
+  }
+  return out;
 }
 
 /** FEN castling field from chosen rights, e.g. {K:true,q:true} -> "Kq"; none -> "-". */

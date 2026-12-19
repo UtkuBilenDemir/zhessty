@@ -13,6 +13,7 @@ import {
   candidateFen,
   castlingField,
   castlingOptions,
+  enPassantOptions,
   createEmptyTree,
   investigationSnapshot,
   investigationToPgn,
@@ -61,12 +62,19 @@ function status(text, error = false) {
 }
 
 // The board faces the side to move unless the user has flipped it.
-function applyOrientation() {
-  if (!board) return;
+function desiredOrientation() {
   const natural = turn === "b" ? COLOR.black : COLOR.white;
-  const color = flipped ? (natural === COLOR.white ? COLOR.black : COLOR.white) : natural;
+  return flipped ? (natural === COLOR.white ? COLOR.black : COLOR.white) : natural;
+}
+
+function applyOrientation(attempt = 0) {
+  if (!board) return;
   for (const button of document.querySelectorAll(".flip")) button.setAttribute("aria-pressed", String(flipped));
-  void board.setOrientation(color, false).then(drawArrows);
+  void board.setOrientation(desiredOrientation(), false).then(() => {
+    // The board ignores a change requested while another is still running: wait a moment and ask again.
+    if (board.getOrientation() !== desiredOrientation() && attempt < 25) setTimeout(() => applyOrientation(attempt + 1), 40);
+    else drawArrows();
+  });
 }
 
 function update() {
@@ -74,7 +82,10 @@ function update() {
   if (board && game) {
     board.disableMoveInput();
     void board.setPosition(game.fen(), false).then(() => {
-      if (!$("play").hidden && !game.isGameOver()) board.enableMoveInput(onInput, game.turn() === "w" ? COLOR.white : COLOR.black);
+      if (!$("play").hidden && !game.isGameOver()) {
+        if (board.isMoveInputEnabled()) board.disableMoveInput();   // two quick updates must not both enable it
+        board.enableMoveInput(onInput, game.turn() === "w" ? COLOR.white : COLOR.black);
+      }
       drawArrows();
     });
   }
@@ -527,6 +538,31 @@ function syncCastling() {
     box.checked = options[id] && (typed === null ? true : typed.includes(id));
   }
   $("castling").hidden = !CASTLE_IDS.some(id => options[id]);
+  syncEnPassant();
+}
+
+// En passant: only squares the pawns make possible for the chosen side to move; default None.
+function syncEnPassant() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  const side = parts.length === 6 ? parts[1] : turn;   // before a side is chosen there is nothing to offer
+  const options = enPassantOptions(parts[0], side);
+  const typed = parts.length === 6 ? parts[3] : "-";
+  const select = $("ep-square");
+  select.replaceChildren(new Option("None", "-"), ...options.map(square => new Option(`${square} (a pawn just advanced two squares)`, square)));
+  select.value = options.includes(typed) ? typed : "-";
+  $("enpassant").hidden = options.length === 0;
+}
+
+function enPassantChanged() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  if (parts.length !== 6) return;
+  parts[3] = $("ep-square").value;
+  $("fen").value = parts.join(" ");
+  try {
+    game = validatedGame($("fen").value);
+    update();
+    status("Review the position, then start playing.");
+  } catch (error) { status(`Correct the position: ${error.message}`, true); }
 }
 
 function castlingChanged() {
@@ -548,11 +584,13 @@ function setTurn(side) {
   $("black").setAttribute("aria-pressed", String(side === "b"));
   const parts = $("fen").value.trim().split(/\s+/);
   if (parts.length === 6) {
+    if (parts[1] !== side) parts[3] = "-";
     parts[1] = side;
     $("fen").value = parts.join(" ");
   } else if (parts[0]) {
     $("fen").value = candidateFen(parts[0], side, castlingFromBoxes());
   }
+  syncEnPassant();
   $("start").disabled = false;
   try {
     game = validatedGame($("fen").value);
@@ -725,6 +763,7 @@ board = new Chessboard($("board"), {
   style: { cssClass: "memory-board", showCoordinates: true, pieces: { file: "resource://zhessty/standard.svg" } },
 });
 for (const id of CASTLE_IDS) $(`castle-${id}`).addEventListener("change", castlingChanged);
+$("ep-square").addEventListener("change", enPassantChanged);
 $("fen").addEventListener("input", syncCastling);
 $("white").addEventListener("click", () => setTurn("w"));
 $("black").addEventListener("click", () => setTurn("b"));

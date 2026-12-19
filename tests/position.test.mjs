@@ -217,3 +217,27 @@ test("the chosen castling rights go into the starting FEN, in the standard order
   const none = new Chess(candidate("r3k2r/8/8/8/8/8/8/R3K2R", "w", "-"));
   assert.ok(!none.moves().includes("O-O"));
 });
+
+import { enPassantOptions } from "../src/position.mjs";
+test("en passant is offered only where the pawns make it possible", () => {
+  // White pawn e5, black pawn d5 (just advanced from d7): White could capture on d6.
+  assert.deepEqual(enPassantOptions("4k3/8/8/3pP3/8/8/8/4K3", "w"), ["d6"]);
+  // Both neighbours: black pawns on d5 and f5 beside e5 -> two candidates.
+  assert.deepEqual(enPassantOptions("4k3/8/8/3pPp2/8/8/8/4K3", "w"), ["d6", "f6"]);
+  // Black to move: white pawn e4 just advanced from e2, black pawn d4 beside it -> e3.
+  assert.deepEqual(enPassantOptions("4k3/8/8/8/3pP3/8/8/4K3", "b"), ["e3"]);
+  // Nothing beside it, or a piece on the square behind / the pawn's origin: not possible.
+  assert.deepEqual(enPassantOptions("4k3/8/8/p3P3/8/8/8/4K3", "w"), []);
+  assert.deepEqual(enPassantOptions("4k3/3n4/8/3pP3/8/8/8/4K3", "w"), []);      // d7 occupied
+  assert.deepEqual(enPassantOptions("4k3/8/3b4/3pP3/8/8/8/4K3", "w"), []);      // d6 occupied
+  assert.deepEqual(enPassantOptions("4k3/8/8/3pP3/8/8/8/4K3", "b"), []);        // wrong side to move
+  assert.deepEqual(enPassantOptions("4k3/8/8/3pP3/8/8/8/4K3", null), []);
+});
+
+test("a chosen en passant square makes the capture legal; invalid squares are rejected", () => {
+  const fen = candidate("4k3/8/8/3pP3/8/8/8/4K3", "w", "-", "d6");
+  assert.equal(fen, "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+  assert.ok(new Chess(fen).moves().includes("exd6"));
+  assert.ok(!new Chess(candidate("4k3/8/8/3pP3/8/8/8/4K3", "w")).moves().includes("exd6"));
+  assert.throws(() => candidate("4k3/8/8/3pP3/8/8/8/4K3", "w", "-", "d5"), /en passant/);
+});

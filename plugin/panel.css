@@ -110,3 +110,7 @@ button.danger:not(:disabled):hover { border-color:var(--danger); color:var(--dan
 .castling[hidden] { display:none; }
 .castling label.check { margin:2px 0; }
 .castling label.check:has(input:disabled) { opacity:.45; cursor:not-allowed; }
+.enpassant { margin:12px 0 4px; }
+.enpassant[hidden] { display:none; }
+.enpassant .kicker { display:block; margin-bottom:4px; }
+select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); color:var(--text); font:inherit; font-size:11px; }

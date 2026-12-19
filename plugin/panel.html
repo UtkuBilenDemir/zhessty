@@ -26,7 +26,11 @@
         <label class="check" for="castle-k"><input id="castle-k" type="checkbox"> Black short (O-O)</label>
         <label class="check" for="castle-q"><input id="castle-q" type="checkbox"> Black long (O-O-O)</label>
       </div>
-      <p class="hint">A diagram cannot show whose turn it is, or whether a king or rook has already moved. Choose the side to move, and tick only the castling rights that still exist in the game. En passant is never assumed (it works for moves you play).</p>
+      <div id="enpassant" class="enpassant" hidden>
+        <span class="kicker">EN PASSANT RIGHT NOW</span>
+        <select id="ep-square" aria-label="En passant capture available right now"></select>
+      </div>
+      <p class="hint">A diagram cannot show whose turn it is, or whether a king or rook has already moved. Choose the side to move, and tick only the castling rights that still exist in the game. If the last move was a two-square pawn advance that allows en passant, pick it above (it is only offered when the pawns make it possible); otherwise leave it on None.</p>
       <button id="start" disabled type="button">Start playing</button>
       <button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button>
     </section>
