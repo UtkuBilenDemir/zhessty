@@ -10,7 +10,7 @@
 
 # Zhessty - `Z`otero plugin for c`hess` investigations with s`t`ockfish-assisted anal`y`sis
 
-Turn the chessboard diagrams in your books and papers (PDF and EPUB, or a screenshot of any diagram) into a real, playable board inside Zotero: branches, comments, live Stockfish analysis and move grades. Everything runs locally. Formerly *Zhess*.
+Turn the chessboard diagrams in your books and papers (PDF and EPUB, or a screenshot of any diagram) into a real, playable board inside Zotero: branches, comments, live Stockfish analysis and move grades. Everything runs locally.
 
 Built on other people's work: [Stockfish](https://github.com/official-stockfish/Stockfish) (through [Stockfish.js](https://github.com/nmrugg/stockfish.js)) for the analysis, [fenshot](https://github.com/scoriiu/fenshot) for reading diagrams, and [cm-chessboard](https://github.com/shaack/cm-chessboard) and [chess.js](https://github.com/jhlywa/chess.js) for the board and the rules. Thank you all; full credits [below](#thanks).
 
