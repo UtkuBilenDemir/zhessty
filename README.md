@@ -22,12 +22,6 @@ Built on other people's work: [Stockfish](https://github.com/official-stockfish/
 
 https://github.com/user-attachments/assets/0cbe3e7b-c430-4f18-a4ac-e97a3f1b393e
 
-<p align="center">
-<img src="docs/assets/screenshot-workspace.png" alt="The Zhessty workspace: saved studies on the left, a large board with engine arrows, three clickable analysis lines, a move grade and the move tree on the right" width="900">
-</p>
-
-*The workspace: your saved studies, a large board with engine arrows, clickable lines and graded moves.*
-
 # Install
 
 1. Download `zhessty-<version>.xpi` from [Releases](https://github.com/UtkuBilenDemir/zhessty/releases) (latest `0.7.0`).
@@ -92,6 +86,12 @@ Turn on **Live analysis** and Stockfish 19 follows the board as you move.
 | Subpar | ≥ 50 |
 | Error | ≥ 100 |
 | Blunder | ≥ 300 |
+
+<p align="center">
+<img src="docs/assets/screenshot-workspace.png" alt="The Zhessty workspace: saved studies on the left, a large board with engine arrows, three clickable analysis lines, a move grade and the move tree on the right" width="900">
+</p>
+
+*The workspace: your saved studies, a large board with engine arrows, clickable lines and graded moves.*
 
 # Good to know
 
