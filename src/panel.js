@@ -15,6 +15,7 @@ import {
   castlingOptions,
   EMPTY_PLACEMENT,
   START_PLACEMENT,
+  enPassantAnyOptions,
   enPassantOptions,
   createEmptyTree,
   investigationSnapshot,
@@ -541,8 +542,11 @@ function syncCastling() {
   const typed = parts.length >= 3 ? parts[2] : null;   // a full FEN already says which rights exist
   for (const id of CASTLE_IDS) {
     const box = $(`castle-${id}`);
-    const keep = !box.disabled && box.checked;           // a right that stays possible keeps the user's choice
-    const wasOffered = !box.disabled;
+    // A right that stays possible keeps the user's choice; a newly possible one starts ticked.
+    // "Offered before" is tracked explicitly: a box that was never evaluated is not "offered and unticked".
+    const wasOffered = box.dataset.offered === "1";
+    const keep = wasOffered && box.checked;
+    box.dataset.offered = options[id] ? "1" : "0";
     box.disabled = !options[id];
     box.checked = options[id] && (typed !== null ? typed.includes(id) : (wasOffered ? keep : true));
   }
@@ -550,28 +554,41 @@ function syncCastling() {
   syncEnPassant();
 }
 
-// En passant: only squares the pawns make possible for the chosen side to move; default None.
+// En passant: only captures the pawns make possible. Before a side is chosen both sides are
+// listed (picking one decides whose move it is); afterwards only the chosen side's. Default: None.
 function syncEnPassant() {
   const parts = $("fen").value.trim().split(/\s+/);
-  const side = parts.length === 6 ? parts[1] : turn;   // before a side is chosen there is nothing to offer
-  const options = enPassantOptions(parts[0], side);
+  const side = parts.length === 6 ? parts[1] : turn;
+  const candidates = side
+    ? enPassantOptions(parts[0], side).map(square => ({ square, side }))
+    : enPassantAnyOptions(parts[0]);
   const typed = parts.length === 6 ? parts[3] : "-";
   const select = $("ep-square");
-  select.replaceChildren(new Option("None", "-"), ...options.map(square => new Option(`${square} (a pawn just advanced two squares)`, square)));
-  select.value = options.includes(typed) ? typed : "-";
-  $("enpassant").hidden = options.length === 0;
+  select.replaceChildren(
+    new Option("None", "-"),
+    ...candidates.map(({ square, side: who }) => new Option(`${square} (${who === "w" ? "White" : "Black"} to move)`, square)),
+  );
+  select.value = candidates.some(c => c.square === typed) ? typed : "-";
+  $("enpassant").hidden = candidates.length === 0;
 }
 
 function enPassantChanged() {
-  const parts = $("fen").value.trim().split(/\s+/);
+  const square = $("ep-square").value;
+  let parts = $("fen").value.trim().split(/\s+/);
+  if (square !== "-") {
+    const side = square[1] === "6" ? "w" : "b";          // a capture on rank 6 is White's, on rank 3 Black's
+    if (parts.length !== 6 || parts[1] !== side) setTurn(side);
+    parts = $("fen").value.trim().split(/\s+/);
+  }
   if (parts.length !== 6) return;
-  parts[3] = $("ep-square").value;
+  parts[3] = square;
   $("fen").value = parts.join(" ");
   try {
     game = validatedGame($("fen").value);
     update();
     status("Review the position, then start playing.");
   } catch (error) { status(`Correct the position: ${error.message}`, true); }
+  syncEnPassant();
 }
 
 function castlingChanged() {

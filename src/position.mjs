@@ -116,6 +116,14 @@ export function enPassantOptions(placement, turn) {
   return out;
 }
 
+/** En passant captures possible for either side, with whose move each one implies (before a side is chosen). */
+export function enPassantAnyOptions(placement) {
+  return [
+    ...enPassantOptions(placement, "w").map(square => ({ square, side: "w" })),
+    ...enPassantOptions(placement, "b").map(square => ({ square, side: "b" })),
+  ];
+}
+
 /** FEN castling field from chosen rights, e.g. {K:true,q:true} -> "Kq"; none -> "-". */
 export function castlingField(rights) {
   const field = ["K", "Q", "k", "q"].filter(id => rights[id]).join("");

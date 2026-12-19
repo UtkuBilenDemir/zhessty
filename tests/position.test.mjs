@@ -263,3 +263,11 @@ test("malformed placements and squares are rejected, not silently accepted", () 
   assert.throws(() => setPiece(EMPTY_PLACEMENT, "i9", "K"), /Invalid square/);
   assert.throws(() => setPiece(EMPTY_PLACEMENT, "e1", "x"), /Unknown piece/);
 });
+
+import { enPassantAnyOptions } from "../src/position.mjs";
+test("before a side is chosen, en passant captures for either side are listed with the move they imply", () => {
+  assert.deepEqual(enPassantAnyOptions("4k3/8/8/3pP3/8/8/8/4K3"), [{ square: "d6", side: "w" }]);
+  assert.deepEqual(enPassantAnyOptions("4k3/8/8/8/3pP3/8/8/4K3"), [{ square: "e3", side: "b" }]);
+  assert.deepEqual(enPassantAnyOptions("4k3/8/8/3pP3/3pP3/8/8/4K3").map(o => o.square + o.side), ["d6w", "e3b"]);
+  assert.deepEqual(enPassantAnyOptions("4k3/8/8/8/8/8/8/4K3"), []);
+});
