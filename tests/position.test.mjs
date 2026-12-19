@@ -194,3 +194,26 @@ test("the starting position and unknown moves cannot be deleted", () => {
   assert.throws(() => dropNode(tree, "root"), /starting position/);
   assert.throws(() => dropNode(tree, "n99"), /does not exist/);
 });
+
+import { castlingOptions, castlingField, candidateFen as candidate } from "../src/position.mjs";
+test("castling is only offered when king and rook are on their home squares", () => {
+  assert.deepEqual(castlingOptions("r3k2r/8/8/8/8/8/8/R3K2R"), { K: true, Q: true, k: true, q: true });
+  assert.deepEqual(castlingOptions("r3k3/8/8/8/8/8/8/4K2R"), { K: true, Q: false, k: false, q: true });
+  assert.deepEqual(castlingOptions("4k3/8/8/8/8/8/8/R3K1R1"), { K: false, Q: true, k: false, q: false }); // h1 rook missing
+  assert.deepEqual(castlingOptions("8/8/8/8/8/8/8/4K3"), { K: false, Q: false, k: false, q: false });
+  assert.deepEqual(castlingOptions("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"), { K: true, Q: true, k: true, q: true });
+  assert.deepEqual(castlingOptions(""), { K: false, Q: false, k: false, q: false });
+});
+
+test("the chosen castling rights go into the starting FEN, in the standard order", () => {
+  assert.equal(castlingField({ K: true, Q: false, k: false, q: true }), "Kq");
+  assert.equal(castlingField({ q: true, K: true }), "Kq");
+  assert.equal(castlingField({}), "-");
+  assert.equal(candidate("r3k2r/8/8/8/8/8/8/R3K2R", "w", "KQkq"), "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+  assert.equal(candidate("4k3/8/8/8/8/8/8/4K3", "b"), "4k3/8/8/8/8/8/8/4K3 b - - 0 1");   // default: none
+  assert.throws(() => candidate("4k3/8/8/8/8/8/8/4K3", "w", "XQ"), /castling/);
+  const game = new Chess(candidate("r3k2r/8/8/8/8/8/8/R3K2R", "w", "KQkq"));
+  assert.ok(game.moves().includes("O-O") && game.moves().includes("O-O-O"));
+  const none = new Chess(candidate("r3k2r/8/8/8/8/8/8/R3K2R", "w", "-"));
+  assert.ok(!none.moves().includes("O-O"));
+});

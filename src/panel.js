@@ -11,6 +11,8 @@ import {
   branchNeighbor,
   countDescendants,
   candidateFen,
+  castlingField,
+  castlingOptions,
   createEmptyTree,
   investigationSnapshot,
   investigationToPgn,
@@ -505,6 +507,40 @@ function onInput(event) {
   }
 }
 
+// Castling: offer only the rights that are possible for the pieces shown, and let the
+// user keep or drop each one. A full FEN typed by hand is respected.
+const CASTLE_IDS = ["K", "Q", "k", "q"];
+
+function castlingFromBoxes() {
+  const rights = {};
+  for (const id of CASTLE_IDS) rights[id] = $(`castle-${id}`).checked && !$(`castle-${id}`).disabled;
+  return castlingField(rights);
+}
+
+function syncCastling() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  const options = castlingOptions(parts[0]);
+  const typed = parts.length >= 3 ? parts[2] : null;   // a full FEN already says which rights exist
+  for (const id of CASTLE_IDS) {
+    const box = $(`castle-${id}`);
+    box.disabled = !options[id];
+    box.checked = options[id] && (typed === null ? true : typed.includes(id));
+  }
+  $("castling").hidden = !CASTLE_IDS.some(id => options[id]);
+}
+
+function castlingChanged() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  if (parts.length !== 6) return;                      // applied when the side to move is chosen
+  parts[2] = castlingFromBoxes();
+  $("fen").value = parts.join(" ");
+  try {
+    game = validatedGame($("fen").value);
+    update();
+    status("Review the position, then start playing.");
+  } catch (error) { status(`Correct the position: ${error.message}`, true); }
+}
+
 function setTurn(side) {
   turn = side;
   applyOrientation();
@@ -515,7 +551,7 @@ function setTurn(side) {
     parts[1] = side;
     $("fen").value = parts.join(" ");
   } else if (parts[0]) {
-    $("fen").value = candidateFen(parts[0], side);
+    $("fen").value = candidateFen(parts[0], side, castlingFromBoxes());
   }
   $("start").disabled = false;
   try {
@@ -537,6 +573,7 @@ function setup(placement, page, reliable) {
   $("setup").hidden = false;
   $("page").textContent = page;
   $("fen").value = placement || "";
+  syncCastling();
   turn = null;
   $("white").setAttribute("aria-pressed", "false");
   $("black").setAttribute("aria-pressed", "false");
@@ -687,6 +724,8 @@ board = new Chessboard($("board"), {
   orientation: COLOR.white,
   style: { cssClass: "memory-board", showCoordinates: true, pieces: { file: "resource://zhessty/standard.svg" } },
 });
+for (const id of CASTLE_IDS) $(`castle-${id}`).addEventListener("change", castlingChanged);
+$("fen").addEventListener("input", syncCastling);
 $("white").addEventListener("click", () => setTurn("w"));
 $("black").addEventListener("click", () => setTurn("b"));
 $("close").addEventListener("click", () => {
@@ -788,6 +827,7 @@ $("fresh").addEventListener("click", () => {
   $("play").hidden = true;
   $("setup").hidden = false;
   $("fen").value = startFen;
+  syncCastling();
   board.disableMoveInput();
   status("Confirm the FEN and side to move, then start a new investigation.");
 });
@@ -795,6 +835,7 @@ $("edit").addEventListener("click", () => {
   $("play").hidden = true;
   $("setup").hidden = false;
   $("fen").value = startFen;
+  syncCastling();
   board.disableMoveInput();
   status("Edit the starting position. Changing the FEN will start a new move tree.");
 });

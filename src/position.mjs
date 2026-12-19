@@ -1,9 +1,43 @@
 import { Chess } from "chess.js";
 
-// An image records pieces, not turn, castling history or en passant.
-export function candidateFen(placement, turn) {
+// An image records pieces, not turn, castling history or en passant. The side
+// to move and the castling rights that still exist are chosen by the user.
+export function candidateFen(placement, turn, castling = "-") {
   if (!["w", "b"].includes(turn)) throw new Error("Choose a side to move.");
-  return `${placement} ${turn} - - 0 1`;
+  if (!/^(-|K?Q?k?q?)$/.test(castling) || castling === "") throw new Error("Invalid castling rights.");
+  return `${placement} ${turn} ${castling} - 0 1`;
+}
+
+function pieceAt(placement, square) {
+  const rows = placement.split("/");
+  const row = rows[8 - Number(square[1])];
+  if (!row) return null;
+  let file = 0;
+  for (const ch of row) {
+    if (/[1-8]/.test(ch)) file += Number(ch);
+    else {
+      if (file === square.charCodeAt(0) - 97) return ch;
+      file += 1;
+    }
+  }
+  return null;
+}
+
+/** Which castling rights are even possible: king and rook still on their home squares. */
+export function castlingOptions(placement) {
+  const at = square => pieceAt(String(placement || ""), square);
+  return {
+    K: at("e1") === "K" && at("h1") === "R",
+    Q: at("e1") === "K" && at("a1") === "R",
+    k: at("e8") === "k" && at("h8") === "r",
+    q: at("e8") === "k" && at("a8") === "r",
+  };
+}
+
+/** FEN castling field from chosen rights, e.g. {K:true,q:true} -> "Kq"; none -> "-". */
+export function castlingField(rights) {
+  const field = ["K", "Q", "k", "q"].filter(id => rights[id]).join("");
+  return field || "-";
 }
 
 export function validatedGame(fen) {

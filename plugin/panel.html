@@ -19,7 +19,14 @@
         <button id="white" class="secondary" type="button">White</button>
         <button id="black" class="secondary" type="button">Black</button>
       </div>
-      <p class="hint">A diagram cannot prove the side to move or castling rights. Confirm the position before playing.</p>
+      <div id="castling" class="castling" hidden>
+        <span class="kicker">CASTLING STILL POSSIBLE</span>
+        <label class="check" for="castle-K"><input id="castle-K" type="checkbox"> White short (O-O)</label>
+        <label class="check" for="castle-Q"><input id="castle-Q" type="checkbox"> White long (O-O-O)</label>
+        <label class="check" for="castle-k"><input id="castle-k" type="checkbox"> Black short (O-O)</label>
+        <label class="check" for="castle-q"><input id="castle-q" type="checkbox"> Black long (O-O-O)</label>
+      </div>
+      <p class="hint">A diagram cannot show whose turn it is, or whether a king or rook has already moved. Choose the side to move, and tick only the castling rights that still exist in the game. En passant is never assumed (it works for moves you play).</p>
       <button id="start" disabled type="button">Start playing</button>
       <button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button>
     </section>

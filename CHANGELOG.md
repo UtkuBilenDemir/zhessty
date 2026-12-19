@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Castling: choose which castling rights still exist when setting up a position. Only rights that are possible (king and rook on their home squares) are offered, pre-ticked; a full FEN typed by hand is respected. Before, castling was never possible in a study.
+- The "Zotero / Chess" label above the title is gone.
+
 ## 0.7.0
 
 First public release. Zhessty grew out of a private Zotero prototype called Zhess (0.1.x); this is the renamed, much extended version.

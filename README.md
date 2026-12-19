@@ -35,7 +35,7 @@ Tested on Zotero 10 (macOS). This is a beta: it works for me, and I would like t
 ## From a PDF
 
 1. **Draw an image annotation** around a diagram in the Zotero PDF reader, right-click it, `Open diagram in Zhessty`.
-2. **Confirm the position.** The pieces are recognised locally. The turn is not determined automatically, so you pick the side to move and fix anything the recogniser got wrong. Castling is never assumed and en passant is always forced.
+2. **Confirm the position.** The pieces are recognised locally. A picture cannot show whose turn it is, so you pick the side to move, and you tick which castling rights still exist (only possible ones are offered, pre-ticked when the king and rook are on their home squares). En passant is never assumed, but works for moves you play. Fix anything the recogniser got wrong.
 3. **Play.** Make a move, step back, play another and you get a new branch; click any move in the tree to go there. Every move has its own comment box. `Delete move` removes the selected move and everything after it on that branch (other branches stay; it asks first, and only becomes permanent when you save). `Flip board` turns the board around.
 4. **Save.** `Save moves & comments` writes a separate Zotero note under the book. Your annotation comment is never touched. `Copy PGN` includes the starting position, variations and comments.
 5. **Workspace.** `Tools` → `Zhessty` → `Workspace` lists every saved investigation. `Analyse here` loads one on a large board, `Open PDF at page` jumps back to the source. Reader panel and workspace edit the same note.
