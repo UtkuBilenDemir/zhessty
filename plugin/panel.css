@@ -114,3 +114,12 @@ button.danger:not(:disabled):hover { border-color:var(--danger); color:var(--dan
 .enpassant[hidden] { display:none; }
 .enpassant .kicker { display:block; margin-bottom:4px; }
 select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); color:var(--text); font:inherit; font-size:11px; }
+.editor { margin:0 0 14px; padding:10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); }
+.editor .kicker { display:block; margin-bottom:6px; }
+.palette { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; }
+.palette button { padding:1px 0; font-size:21px; line-height:1.35; }
+.editor-actions { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+.editor-actions button { padding:6px 9px; font-size:11px; }
+.editor .hint { margin:8px 0 0; }
+#board.placing svg { cursor:copy; }
+#board.erasing svg { cursor:not-allowed; }

@@ -3,6 +3,7 @@
 ## 0.7.1
 
 - Castling: choose which castling rights still exist when setting up a position. Only rights that are possible (king and rook on their home squares) are offered, pre-ticked; a full FEN typed by hand is respected. Before, castling was never possible in a study.
+- Board editor on the setup screen: a piece palette, an eraser, Clear board and Standard start, and drag-to-move, so a wrongly recognised diagram can be fixed without typing a position string. The board now redraws live while you type in the position box, and a message says when the position is not legal yet.
 - En passant: if the last move was a two-square pawn advance, pick the capture from a dropdown. It is offered only when the pawns make it possible, and defaults to None.
 - Fixed two quick-click races: the board could end up facing the wrong side after clicking Black then White, and a harmless "moveInput already enabled" error could appear.
 - The "Zotero / Chess" label above the title is gone.

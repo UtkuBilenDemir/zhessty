@@ -9,6 +9,66 @@ export function candidateFen(placement, turn, castling = "-", enPassant = "-") {
   return `${placement} ${turn} ${castling} ${enPassant} 0 1`;
 }
 
+export const START_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+export const EMPTY_PLACEMENT = "8/8/8/8/8/8/8/8";
+
+/** Piece placement -> 8x8 grid, rank 8 first; "" for an empty square. Throws on malformed placement. */
+export function placementToGrid(placement) {
+  const rows = String(placement).split("/");
+  if (rows.length !== 8) throw new Error("A position needs 8 ranks.");
+  return rows.map(row => {
+    const cells = [];
+    for (const ch of row) {
+      if (/[1-8]/.test(ch)) for (let i = 0; i < Number(ch); i += 1) cells.push("");
+      else if (/[KQRBNPkqrbnp]/.test(ch)) cells.push(ch);
+      else throw new Error(`Unknown piece "${ch}".`);
+    }
+    if (cells.length !== 8) throw new Error("Each rank needs 8 squares.");
+    return cells;
+  });
+}
+
+export function gridToPlacement(grid) {
+  return grid.map(row => {
+    let out = "";
+    let empty = 0;
+    for (const cell of row) {
+      if (!cell) empty += 1;
+      else {
+        if (empty) { out += empty; empty = 0; }
+        out += cell;
+      }
+    }
+    return out + (empty ? empty : "");
+  }).join("/");
+}
+
+function squareIndex(square) {
+  if (!/^[a-h][1-8]$/.test(square)) throw new Error(`Invalid square "${square}".`);
+  return [8 - Number(square[1]), square.charCodeAt(0) - 97];
+}
+
+/** Put a piece on a square (or clear it with ""/null). Returns the new placement. */
+export function setPiece(placement, square, piece) {
+  const grid = placementToGrid(placement);
+  const [r, c] = squareIndex(square);
+  if (piece && !/^[KQRBNPkqrbnp]$/.test(piece)) throw new Error("Unknown piece.");
+  grid[r][c] = piece || "";
+  return gridToPlacement(grid);
+}
+
+/** Move whatever is on `from` to `to` (replacing anything there). */
+export function movePiece(placement, from, to) {
+  const grid = placementToGrid(placement);
+  const [fr, fc] = squareIndex(from);
+  const [tr, tc] = squareIndex(to);
+  const piece = grid[fr][fc];
+  if (!piece || (fr === tr && fc === tc)) return gridToPlacement(grid);
+  grid[fr][fc] = "";
+  grid[tr][tc] = piece;
+  return gridToPlacement(grid);
+}
+
 function pieceAt(placement, square) {
   const rows = placement.split("/");
   const row = rows[8 - Number(square[1])];

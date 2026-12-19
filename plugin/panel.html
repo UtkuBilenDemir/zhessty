@@ -12,6 +12,29 @@
     <div id="status" role="status">Select a diagram annotation to begin.</div>
     <div id="board" aria-label="Interactive chess board"></div>
     <section id="setup">
+      <div id="editor" class="editor">
+        <span class="kicker">FIX THE PIECES</span>
+        <div class="palette" role="group" aria-label="Pieces to place">
+          <button class="piece-tool secondary" type="button" data-piece="K" aria-pressed="false" aria-label="White king" title="White king">♔</button>
+          <button class="piece-tool secondary" type="button" data-piece="Q" aria-pressed="false" aria-label="White queen" title="White queen">♕</button>
+          <button class="piece-tool secondary" type="button" data-piece="R" aria-pressed="false" aria-label="White rook" title="White rook">♖</button>
+          <button class="piece-tool secondary" type="button" data-piece="B" aria-pressed="false" aria-label="White bishop" title="White bishop">♗</button>
+          <button class="piece-tool secondary" type="button" data-piece="N" aria-pressed="false" aria-label="White knight" title="White knight">♘</button>
+          <button class="piece-tool secondary" type="button" data-piece="P" aria-pressed="false" aria-label="White pawn" title="White pawn">♙</button>
+          <button class="piece-tool secondary" type="button" data-piece="k" aria-pressed="false" aria-label="Black king" title="Black king">♚</button>
+          <button class="piece-tool secondary" type="button" data-piece="q" aria-pressed="false" aria-label="Black queen" title="Black queen">♛</button>
+          <button class="piece-tool secondary" type="button" data-piece="r" aria-pressed="false" aria-label="Black rook" title="Black rook">♜</button>
+          <button class="piece-tool secondary" type="button" data-piece="b" aria-pressed="false" aria-label="Black bishop" title="Black bishop">♝</button>
+          <button class="piece-tool secondary" type="button" data-piece="n" aria-pressed="false" aria-label="Black knight" title="Black knight">♞</button>
+          <button class="piece-tool secondary" type="button" data-piece="p" aria-pressed="false" aria-label="Black pawn" title="Black pawn">♟</button>
+        </div>
+        <div class="editor-actions">
+          <button id="tool-erase" class="piece-tool secondary" type="button" data-piece="erase" aria-pressed="false" title="Click a piece to remove it">Eraser</button>
+          <button id="board-clear" class="secondary" type="button">Clear board</button>
+          <button id="board-start" class="secondary" type="button">Standard start</button>
+        </div>
+        <p class="hint" id="editor-hint">Pick a piece, then click squares to place it. Pick the eraser to remove pieces. With nothing picked, drag pieces to move them.</p>
+      </div>
       <label for="fen">Position</label>
       <input id="fen" spellcheck="false" aria-label="FEN position">
       <div class="turn">

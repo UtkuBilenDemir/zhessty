@@ -241,3 +241,25 @@ test("a chosen en passant square makes the capture legal; invalid squares are re
   assert.ok(!new Chess(candidate("4k3/8/8/3pP3/8/8/8/4K3", "w")).moves().includes("exd6"));
   assert.throws(() => candidate("4k3/8/8/3pP3/8/8/8/4K3", "w", "-", "d5"), /en passant/);
 });
+
+import { START_PLACEMENT, EMPTY_PLACEMENT, placementToGrid, gridToPlacement, setPiece, movePiece } from "../src/position.mjs";
+test("board editing helpers place, remove and move pieces", () => {
+  assert.equal(gridToPlacement(placementToGrid(START_PLACEMENT)), START_PLACEMENT);
+  assert.equal(gridToPlacement(placementToGrid(EMPTY_PLACEMENT)), EMPTY_PLACEMENT);
+  assert.equal(setPiece(EMPTY_PLACEMENT, "e1", "K"), "8/8/8/8/8/8/8/4K3");
+  assert.equal(setPiece("8/8/8/8/8/8/8/4K3", "e1", ""), EMPTY_PLACEMENT);
+  assert.equal(setPiece("8/8/8/8/8/8/8/4K3", "e1", "q"), "8/8/8/8/8/8/8/4q3");           // replaces
+  assert.equal(setPiece(START_PLACEMENT, "e2", ""), "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR");
+  assert.equal(movePiece(START_PLACEMENT, "e2", "e4"), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR");
+  assert.equal(movePiece(START_PLACEMENT, "e4", "e5"), START_PLACEMENT);                     // nothing there
+  assert.equal(movePiece(START_PLACEMENT, "a1", "a8"), "Rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR"); // captures
+  assert.equal(setPiece("r3k2r/8/8/8/8/8/8/R3K2R", "h1", ""), "r3k2r/8/8/8/8/8/8/R3K3");
+});
+
+test("malformed placements and squares are rejected, not silently accepted", () => {
+  assert.throws(() => placementToGrid("8/8/8"), /8 ranks/);
+  assert.throws(() => placementToGrid("9/8/8/8/8/8/8/8"), /Unknown/);
+  assert.throws(() => placementToGrid("7/8/8/8/8/8/8/8"), /8 squares/);
+  assert.throws(() => setPiece(EMPTY_PLACEMENT, "i9", "K"), /Invalid square/);
+  assert.throws(() => setPiece(EMPTY_PLACEMENT, "e1", "x"), /Unknown piece/);
+});

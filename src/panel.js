@@ -13,14 +13,19 @@ import {
   candidateFen,
   castlingField,
   castlingOptions,
+  EMPTY_PLACEMENT,
+  START_PLACEMENT,
   enPassantOptions,
   createEmptyTree,
   investigationSnapshot,
   investigationToPgn,
+  movePiece,
   pathToNode,
+  placementToGrid,
   play,
   removeNode,
   replayLine,
+  setPiece,
   validateInvestigation,
   validatedGame,
 } from "./position.mjs";
@@ -85,6 +90,8 @@ function update() {
       if (!$("play").hidden && !game.isGameOver()) {
         if (board.isMoveInputEnabled()) board.disableMoveInput();   // two quick updates must not both enable it
         board.enableMoveInput(onInput, game.turn() === "w" ? COLOR.white : COLOR.black);
+      } else if (!$("setup").hidden) {
+        enableSetupInput();
       }
       drawArrows();
     });
@@ -534,8 +541,10 @@ function syncCastling() {
   const typed = parts.length >= 3 ? parts[2] : null;   // a full FEN already says which rights exist
   for (const id of CASTLE_IDS) {
     const box = $(`castle-${id}`);
+    const keep = !box.disabled && box.checked;           // a right that stays possible keeps the user's choice
+    const wasOffered = !box.disabled;
     box.disabled = !options[id];
-    box.checked = options[id] && (typed === null ? true : typed.includes(id));
+    box.checked = options[id] && (typed !== null ? typed.includes(id) : (wasOffered ? keep : true));
   }
   $("castling").hidden = !CASTLE_IDS.some(id => options[id]);
   syncEnPassant();
@@ -577,6 +586,68 @@ function castlingChanged() {
   } catch (error) { status(`Correct the position: ${error.message}`, true); }
 }
 
+// ---- Board editor (setup screen): fix pieces the recogniser got wrong ----
+let editTool = null;   // a piece letter, "erase", or null (drag pieces to move them)
+
+function setupPlacement() {
+  const first = $("fen").value.trim().split(/\s+/)[0];
+  try { placementToGrid(first); return first; } catch { return EMPTY_PLACEMENT; }
+}
+
+function setEditTool(tool) {
+  editTool = tool === editTool ? null : tool;
+  for (const button of document.querySelectorAll(".piece-tool")) {
+    button.setAttribute("aria-pressed", String(button.dataset.piece === editTool));
+  }
+  $("board").classList.toggle("placing", !!editTool && editTool !== "erase");
+  $("board").classList.toggle("erasing", editTool === "erase");
+}
+
+// Live feedback while editing: say what is wrong instead of failing at Start.
+function checkSetup() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  try {
+    const fen = parts.length === 6 ? $("fen").value.trim() : candidateFen(parts[0], turn || "w", castlingFromBoxes());
+    validatedGame(fen);
+    $("start").disabled = !turn;
+    status(turn ? "Review the position, then start playing." : "Check the pieces, then choose the side to move.");
+  } catch (error) {
+    $("start").disabled = true;
+    status(`Not a legal position yet: ${String(error.message || error).replace(/^Invalid FEN:?\s*/i, "")}`, true);
+  }
+}
+
+function commitPlacement(placement, { redraw = true } = {}) {
+  const parts = $("fen").value.trim().split(/\s+/);
+  parts[0] = placement;
+  $("fen").value = parts.join(" ");
+  syncCastling();                                       // castling boxes follow what is still possible
+  if (parts.length === 6) {
+    parts[2] = castlingFromBoxes();
+    if (!enPassantOptions(parts[0], parts[1]).includes(parts[3])) parts[3] = "-";
+    $("fen").value = parts.join(" ");
+    syncEnPassant();
+  }
+  if (redraw) void board.setPosition(placement, false);
+  checkSetup();
+}
+
+function onSetupInput(event) {
+  if (event.type === INPUT_EVENT_TYPE.moveInputStarted) return !editTool && !!board.getPiece(event.squareFrom);
+  if (event.type === INPUT_EVENT_TYPE.validateMoveInput) {
+    if (event.squareFrom === event.squareTo) return false;
+    commitPlacement(movePiece(setupPlacement(), event.squareFrom, event.squareTo), { redraw: false });
+    return true;
+  }
+  return undefined;
+}
+
+function enableSetupInput() {
+  if (!board) return;
+  if (board.isMoveInputEnabled()) board.disableMoveInput();
+  board.enableMoveInput(onSetupInput);
+}
+
 function setTurn(side) {
   turn = side;
   applyOrientation();
@@ -609,6 +680,7 @@ function setup(placement, page, reliable) {
   saving = false;
   $("play").hidden = true;
   $("setup").hidden = false;
+  enableSetupInput();
   $("page").textContent = page;
   $("fen").value = placement || "";
   syncCastling();
@@ -764,7 +836,21 @@ board = new Chessboard($("board"), {
 });
 for (const id of CASTLE_IDS) $(`castle-${id}`).addEventListener("change", castlingChanged);
 $("ep-square").addEventListener("change", enPassantChanged);
-$("fen").addEventListener("input", syncCastling);
+$("fen").addEventListener("input", () => {
+  syncCastling();
+  const first = $("fen").value.trim().split(/\s+/)[0];
+  try { placementToGrid(first); void board.setPosition(first, false); } catch { /* keep the last good board while typing */ }
+  checkSetup();
+});
+for (const button of document.querySelectorAll(".piece-tool")) button.addEventListener("click", () => setEditTool(button.dataset.piece));
+$("board-clear").addEventListener("click", () => commitPlacement(EMPTY_PLACEMENT));
+$("board-start").addEventListener("click", () => commitPlacement(START_PLACEMENT));
+$("board").addEventListener("click", event => {
+  if ($("setup").hidden || !editTool) return;
+  const square = event.target.closest?.("[data-square]")?.getAttribute("data-square");
+  if (!square) return;
+  commitPlacement(setPiece(setupPlacement(), square, editTool === "erase" ? "" : editTool));
+});
 $("white").addEventListener("click", () => setTurn("w"));
 $("black").addEventListener("click", () => setTurn("b"));
 $("close").addEventListener("click", () => {
@@ -787,6 +873,7 @@ $("start").addEventListener("click", () => {
       savedSnapshot = "";
     }
     startFen = newFen;
+    if (editTool) setEditTool(editTool);
     freshArmed = false;
     pendingSnapshot = "";
     saving = false;
@@ -867,7 +954,7 @@ $("fresh").addEventListener("click", () => {
   $("setup").hidden = false;
   $("fen").value = startFen;
   syncCastling();
-  board.disableMoveInput();
+  enableSetupInput();
   status("Confirm the FEN and side to move, then start a new investigation.");
 });
 $("edit").addEventListener("click", () => {
@@ -875,7 +962,7 @@ $("edit").addEventListener("click", () => {
   $("setup").hidden = false;
   $("fen").value = startFen;
   syncCastling();
-  board.disableMoveInput();
+  enableSetupInput();
   status("Edit the starting position. Changing the FEN will start a new move tree.");
 });
 window.parent.postMessage({ source: "zhessty-panel", token: panelToken, action: "ready" }, "*");
