@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0
+
+### New
+- **Arrows and circles.** Right-drag for an arrow, right-click a square for a circle, or use `Draw` on a trackpad.
+  - Four colours and an optional note on each mark.
+  - Saved with the move and exported as `[%cal]`/`[%csl]`, so Lichess and ChessBase show them.
+  - Engine arrows are now dashed, so they never look like yours.
+- **Play the book's moves.** Select move text in the reader, e.g. `7 dxc5 ♗xc5 8 b4 (8 ♕a4+ ♘c6)`, and click `Play in Zhessty`.
+  - Moves, variations and symbols are added from the diagram's position, the prose in between as comments.
+  - Reads figurines, numbers with or without dots, piece letters in 11 languages and text from scanned books.
+  - The study takes the book's move numbering; the setup screen also has a move-number field.
+- **Import PGN** by pasting or choosing a file, with variations, comments, symbols and arrows. A game that passes through the diagram's position is added from there.
+- **Last move on the board:** the square the piece left and the square it landed on are highlighted.
+- **Symbols:** `! ? !! ?? !? ?!` and `= ± ∓ +− −+ …`, shown in the notation and exported as PGN NAGs.
+- **Branches** get book-style labels (A, B, A1…) and can be named, collapsed, promoted or deleted from their ⋯ menu or by right-clicking a move. Names are exported to PGN.
+- **Opening names** from Lichess's open list: under the board, on branches, in the workspace and as `ECO`/`Opening` PGN headers. Transpositions are recognised.
+- **Experimental engine tools,** all off by default:
+  - *Book vs. engine:* a ⚑ where the book's `!` or `?` and the engine's grade clearly disagree.
+  - *Show threat:* what the opponent would play if it were their move, and what ignoring it would cost.
+  - *Test a move:* try a move without playing it and get the verdict in plain words, e.g. "It loses the queen … Better: 3…Nf6".
+  - `↗` on an engine line keeps it as your own arrows.
+
+### Changed
+- Moves, Analysis, Annotate and Tools tabs under the board.
+- `|<` `<` `>` `>|` and ← → step through the moves, ↑ ↓ switch branches.
+- On the setup screen, the side to move and `Start playing` stay at the bottom, and the button says what is still missing.
+
+### Fixed
+- `Standard start` in the board editor restores castling rights.
+- Dropdowns, which Zotero's reader panel cannot open, are replaced by buttons.
+- In PGN, a Black move after a comment or variation repeats its number (`1. e4 {…} 1... e5`).
+
 ## 0.7.1
 
 - Castling: choose which castling rights still exist when setting up a position. Only rights that are possible (king and rook on their home squares) are offered, pre-ticked; a full FEN typed by hand is respected. Before, castling was never possible in a study.

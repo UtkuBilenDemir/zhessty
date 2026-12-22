@@ -384,7 +384,33 @@ function svgEl(name, attrs) {
   return el;
 }
 
+// The last move: the square the piece left and the square it landed on, under the pieces.
+const LAST_MOVE_FILL = "rgba(255, 204, 51, 0.42)";
+function drawLastMove() {
+  const svg = board?.view?.svg;
+  const anySquare = svg?.querySelector("rect[data-square]");
+  if (!anySquare) return;
+  let layer = svg.querySelector("g.zhessty-lastmove");
+  if (!layer) {
+    layer = document.createElementNS(SVG_NS, "g");
+    layer.setAttribute("class", "zhessty-lastmove");
+    layer.setAttribute("pointer-events", "none");
+    layer.setAttribute("aria-hidden", "true");
+  }
+  // keep it right above the squares and below the pieces, even after the board redraws
+  if (layer.previousSibling !== anySquare.parentNode) anySquare.parentNode.after(layer);
+  layer.replaceChildren();
+  const last = !$("play").hidden && game ? game.history({ verbose: true }).at(-1) : null;
+  if (!last) return;
+  for (const square of [last.from, last.to]) {
+    const rect = svg.querySelector(`rect[data-square="${square}"]`);
+    if (!rect) continue;
+    layer.append(svgEl("rect", { x: rect.getAttribute("x"), y: rect.getAttribute("y"), width: rect.getAttribute("width"), height: rect.getAttribute("height"), fill: LAST_MOVE_FILL, class: "last-move", "data-last": square }));
+  }
+}
+
 function drawArrows() {
+  drawLastMove();
   const layer = overlayLayer("zhessty-arrows");
   if (!layer) return;
   layer.replaceChildren();
@@ -1296,7 +1322,7 @@ function branchHeader(node, tag, gameBefore, collapsed, parentTag = "") {
     const within = document.createElement("span");
     within.className = "branch-within";
     within.textContent = `in ${parentTag}`;
-    toggle.append(within);
+    toggle.append(document.createTextNode(" "), within);   // a real space, so it reads "A1) in A"
   }
   toggle.addEventListener("click", () => toggleBranch(node.id));
   const title = document.createElement("button");
