@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zhessty",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Chess diagrams in Zotero PDFs: investigate on a legal board with branches and comments, in a large workspace, with live local Stockfish analysis and move grades.",
   "applications": {
     "zotero": {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- **Last move on the board,** as in Vizier: subtle corner brackets on the edge of the square the piece left (grey) and of the square it landed on (in the move's grade colour once Stockfish has graded it). Replaces the yellow squares of 0.8.0.
+- New screenshots in the README.
+
 ## 0.8.0
 
 ### New
@@ -12,7 +17,6 @@
   - Reads figurines, numbers with or without dots, piece letters in 11 languages and text from scanned books.
   - The study takes the book's move numbering; the setup screen also has a move-number field.
 - **Import PGN** by pasting or choosing a file, with variations, comments, symbols and arrows. A game that passes through the diagram's position is added from there.
-- **Last move on the board:** the square the piece left and the square it landed on are highlighted.
 - **Symbols:** `! ? !! ?? !? ?!` and `= ± ∓ +− −+ …`, shown in the notation and exported as PGN NAGs.
 - **Branches** get book-style labels (A, B, A1…) and can be named, collapsed, promoted or deleted from their ⋯ menu or by right-clicking a move. Names are exported to PGN.
 - **Opening names** from Lichess's open list: under the board, on branches, in the workspace and as `ECO`/`Opening` PGN headers. Transpositions are recognised.

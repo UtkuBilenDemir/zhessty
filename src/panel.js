@@ -384,8 +384,24 @@ function svgEl(name, attrs) {
   return el;
 }
 
-// The last move: the square the piece left and the square it landed on, under the pieces.
-const LAST_MOVE_FILL = "rgba(255, 204, 51, 0.42)";
+// The last move, as in Vizier: corner brackets (cm-chessboard's frame marker), grey on the
+// square the piece left and in the grade's colour on the square it landed on (dark grey until graded).
+const LANDING_STROKE = {
+  Top: "#4f9d69", Strong: "#42a5a5", Good: "#7fae5a",
+  Subpar: "#d9a92f", Error: "#e88a3c", Blunder: "#e05a3a",
+};
+const ORIGIN_STROKE = "#9a9a9a";
+const UNGRADED_STROKE = "#555";
+function cornerFrame(x, y, size, width) {
+  const i = width / 2, arm = size * 0.27, r = size * 0.06;   // the stroke lies on the square's edge
+  const L = x + i, T = y + i, R = x + size - i, B = y + size - i;
+  return [
+    `M${L},${T + arm} L${L},${T + r} Q${L},${T} ${L + r},${T} L${L + arm},${T}`,
+    `M${R - arm},${T} L${R - r},${T} Q${R},${T} ${R},${T + r} L${R},${T + arm}`,
+    `M${R},${B - arm} L${R},${B - r} Q${R},${B} ${R - r},${B} L${R - arm},${B}`,
+    `M${L + arm},${B} L${L + r},${B} Q${L},${B} ${L},${B - r} L${L},${B - arm}`,
+  ].join(" ");
+}
 function drawLastMove() {
   const svg = board?.view?.svg;
   const anySquare = svg?.querySelector("rect[data-square]");
@@ -402,10 +418,17 @@ function drawLastMove() {
   layer.replaceChildren();
   const last = !$("play").hidden && game ? game.history({ verbose: true }).at(-1) : null;
   if (!last) return;
-  for (const square of [last.from, last.to]) {
+  const verdict = grades.get(currentNodeId)?.verdict;
+  for (const [square, stroke, kind] of [[last.from, ORIGIN_STROKE, "from"], [last.to, LANDING_STROKE[verdict] || UNGRADED_STROKE, "to"]]) {
     const rect = svg.querySelector(`rect[data-square="${square}"]`);
     if (!rect) continue;
-    layer.append(svgEl("rect", { x: rect.getAttribute("x"), y: rect.getAttribute("y"), width: rect.getAttribute("width"), height: rect.getAttribute("height"), fill: LAST_MOVE_FILL, class: "last-move", "data-last": square }));
+    const size = Number(rect.getAttribute("width"));
+    const width = Math.max(1.6, size * 0.05);
+    layer.append(svgEl("path", {
+      d: cornerFrame(Number(rect.getAttribute("x")), Number(rect.getAttribute("y")), size, width),
+      fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", opacity: kind === "from" ? 0.85 : 0.95,
+      class: `last-move last-move-${kind}`, "data-last": square, "data-verdict": kind === "to" ? verdict || "" : "",
+    }));
   }
 }
 
@@ -991,6 +1014,7 @@ function refreshGrades() {
   } catch { grades = new Map(); }
   renderMoves();
   renderGradeSummary();
+  drawLastMove();   // the landing square takes the grade's colour
 }
 
 function renderGradeSummary() {
