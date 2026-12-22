@@ -161,3 +161,64 @@ button.nag { min-width:28px; padding:3px 6px; font-size:12px; }
 .engine-arrow-options { display:flex; align-items:center; gap:8px; margin-top:8px; }
 .engine-arrow-options label.check { margin:0; white-space:nowrap; }
 .engine-arrow-options select { width:auto; padding:4px 6px; }
+
+/* Move number at the diagram */
+.turn .move-no-field { display:flex; align-items:center; gap:6px; margin:0 0 0 6px; font-size:12px; }
+.turn .move-no-field input { width:64px; padding:6px 8px; font-size:12px; }
+#move-number-hint { width:100%; margin:4px 0 0; }
+
+/* Tabs below the board */
+.navbar { display:flex; align-items:center; gap:4px; margin:8px 0 6px; }
+.navbar button { min-width:34px; padding:5px 8px; font-size:12px; line-height:1.2; font-family:'JetBrains Mono',monospace; }
+.nav-sep { width:6px; }
+.navbar #branch-state { flex:1; min-width:0; font-size:10px; color:var(--muted); text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tabs { position:sticky; top:41px; z-index:2; display:flex; gap:2px; margin:4px 0 0; padding-top:4px; background:var(--bg); border-bottom:1px solid var(--line); }
+.tab { flex:1; padding:7px 4px; border:1px solid transparent; border-bottom:0; border-radius:var(--radius) var(--radius) 0 0; background:transparent; color:var(--muted); font-size:12px; }
+.tab:hover { color:var(--text); background:var(--panel-soft); }
+.tab[aria-selected="true"] { background:var(--panel); color:var(--text); border-color:var(--line); margin-bottom:-1px; font-weight:600; }
+.tab:focus-visible { outline:2px solid #111; outline-offset:-2px; }
+.tab-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#2f9e44; margin-left:3px; vertical-align:middle; }
+.tab-count { display:inline-block; min-width:16px; padding:0 4px; border-radius:8px; background:#111; color:#fff; font-size:10px; line-height:16px; margin-left:3px; }
+.tab-dot[hidden], .tab-count[hidden] { display:none; }
+.pane { padding:10px 2px 4px; }
+.pane[hidden] { display:none; }
+.pane #analysis, .pane #marks-bar { margin:0; padding:0; border:0; background:none; }
+.pane #moves { max-height:none; }
+.tool-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.tool-grid button { width:100%; }
+details.help { margin:8px 0 0; }
+details.help summary { cursor:pointer; font-size:11px; color:var(--muted); list-style:none; }
+details.help summary::-webkit-details-marker { display:none; }
+details.help summary::before { content:"? "; display:inline-block; width:16px; height:16px; border-radius:50%; border:1px solid var(--line); text-align:center; line-height:15px; font-size:10px; margin-right:4px; }
+.save-bar details.help { margin:0 0 0 auto; position:relative; }
+.save-bar details.help summary::before { margin:0; }
+.save-bar details.help summary { font-size:0; }
+.save-bar details.help[open] p { position:absolute; right:0; top:22px; width:240px; padding:8px; background:var(--panel); border:1px solid var(--line); border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.08); z-index:3; }
+
+/* Button groups instead of <select>: Zotero's reader panels can't open native dropdowns */
+.choices { display:flex; flex-wrap:wrap; gap:4px; }
+.choices[hidden] { display:none; }
+.choice { padding:4px 9px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:11px; border-radius:6px; }
+.choice[aria-checked="true"] { background:#111; border-color:#111; color:#fff; }
+.choices-list { display:grid; gap:2px; max-height:180px; overflow:auto; margin-top:6px; }
+.choices-list .choice { text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* Opening name */
+.opening { margin:0 0 2px; font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.opening b { color:var(--text); font-weight:600; margin-right:4px; }
+.opening[hidden] { display:none; }
+.branch-title .auto-name { color:var(--muted); font-weight:400; font-style:italic; }
+
+/* Branch headers */
+.variation > .branch-head { display:flex; align-items:center; gap:2px; margin:6px 0 3px; min-height:24px; }
+.branch-toggle { width:22px; padding:0; border:0; background:transparent; color:var(--muted); font-size:12px; }
+.branch-title { flex:1; min-width:0; padding:2px 4px; border:0; background:transparent; color:var(--text); font-size:11px; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.branch-title:hover { background:var(--panel-soft); }
+.branch-actions { display:flex; gap:1px; opacity:.25; transition:opacity .12s; }
+.branch-head:hover .branch-actions, .branch-head:focus-within .branch-actions { opacity:1; }
+.branch-action { padding:1px 5px; border:0; background:transparent; color:var(--text); font-size:11px; }
+.branch-action:hover { background:var(--panel-soft); }
+.branch-name { flex:1; padding:3px 6px; font-size:11px; }
+.move-menu { position:fixed; z-index:20; min-width:200px; padding:4px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.12); display:grid; }
+.move-menu button { padding:6px 10px; border:0; border-radius:5px; background:transparent; color:var(--text); text-align:left; font-size:12px; }
+.move-menu button:hover, .move-menu button:focus-visible { background:var(--panel-soft); outline:none; }

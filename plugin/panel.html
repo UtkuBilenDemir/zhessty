@@ -41,6 +41,8 @@
         <span class="kicker">SIDE TO MOVE</span>
         <button id="white" class="secondary" type="button">White</button>
         <button id="black" class="secondary" type="button">Black</button>
+        <label class="move-no-field" for="move-number">at move <input id="move-number" type="number" min="1" max="500" value="1" inputmode="numeric" aria-describedby="move-number-hint"></label>
+        <span id="move-number-hint" class="hint">The book's move number at the diagram, so its moves line up (e.g. 7 for “7 dxc5”). Book text you play can also set it.</span>
       </div>
       <div id="castling" class="castling" hidden>
         <span class="kicker">CASTLING STILL POSSIBLE</span>
@@ -51,7 +53,7 @@
       </div>
       <div id="enpassant" class="enpassant" hidden>
         <span class="kicker">EN PASSANT RIGHT NOW</span>
-        <select id="ep-square" aria-label="En passant capture available right now"></select>
+        <div id="ep-square" class="choices" role="radiogroup" aria-label="En passant capture available right now"></div>
       </div>
       <p class="hint">A diagram cannot show whose turn it is, or whether a king or rook has already moved. Choose the side to move, and tick only the castling rights that still exist in the game. If the last move was a two-square pawn advance that allows en passant, pick the capture above (it is only offered when the pawns make it possible, and picking it also sets whose move it is); otherwise leave it on None.</p>
       <button id="start" disabled type="button">Start playing</button>
@@ -59,12 +61,57 @@
     </section>
     <section id="play" hidden>
       <div class="save-bar">
-        <button id="save" type="button">Save moves & comments</button>
+        <button id="save" type="button">Save</button>
         <span id="save-state" role="status">Not saved yet.</span>
+        <details class="help"><summary aria-label="About saving">?</summary><p class="hint">Changes are saved only when you click Save. Saving updates this diagram’s Zhessty note, not its annotation comment.</p></details>
       </div>
-      <p class="hint">Changes are saved only when you click the button above. Saving updates this diagram’s Zhessty note—not its annotation comment.</p>
-      <section id="marks-bar" aria-label="My marks">
-        <div class="marks-heading"><span class="kicker">MY MARKS ON THIS POSITION</span><label class="check" for="marks-toggle"><input id="marks-toggle" type="checkbox" checked> Show</label></div>
+      <div class="navbar" aria-label="Move navigation">
+        <button id="position-start" class="secondary" type="button" title="Start" aria-label="Go to the starting position">|&lt;</button>
+        <button id="back" class="secondary" type="button" title="Previous move (←)" aria-label="Previous move">&lt;</button>
+        <button id="forward" class="secondary" type="button" title="Next move (→)" aria-label="Next move">&gt;</button>
+        <button id="line-end" class="secondary" type="button" title="End of this line" aria-label="Go to the end of this line">&gt;|</button>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <button id="previous-branch" class="secondary" type="button" title="Previous branch (↑)" aria-label="Previous branch">↑</button>
+        <button id="next-branch" class="secondary" type="button" title="Next branch (↓)" aria-label="Next branch">↓</button>
+        <span id="branch-state" role="status">Starting position</span>
+      </div>
+      <p id="opening" class="opening" role="status" hidden></p>
+      <div class="tabs" role="tablist" aria-label="Panel sections">
+        <button class="tab" type="button" role="tab" id="tab-moves" aria-controls="pane-moves" aria-selected="true">Moves</button>
+        <button class="tab" type="button" role="tab" id="tab-analysis" aria-controls="pane-analysis" aria-selected="false">Analysis <span class="tab-dot" id="analysis-dot" hidden></span></button>
+        <button class="tab" type="button" role="tab" id="tab-annotate" aria-controls="pane-annotate" aria-selected="false">Annotate <span class="tab-count" id="marks-count" hidden></span></button>
+        <button class="tab" type="button" role="tab" id="tab-tools" aria-controls="pane-tools" aria-selected="false">Tools</button>
+      </div>
+      <div class="pane" id="pane-moves" role="tabpanel" aria-labelledby="tab-moves">
+        <p id="grade-summary" class="grade-summary" hidden></p>
+        <div id="moves" aria-label="Move history" aria-live="polite"></div>
+        <details class="help"><summary>How branches work</summary><p class="hint">To create a branch, select an earlier move and play a different reply on the board. Name, collapse, promote or delete a branch with the icons on its header, or right-click any move. ↑ / ↓ switch between replies.</p></details>
+      </div>
+      <div class="pane" id="pane-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
+        <section id="analysis" aria-label="Engine analysis">
+        <div class="engine-heading"><span class="kicker">STOCKFISH 19 · LOCAL ANALYSIS</span><button id="analyse" class="secondary" type="button" aria-pressed="false">Live analysis: off</button></div>
+        <div class="engine-arrow-options">
+          <label class="check" for="arrows-toggle"><input id="arrows-toggle" type="checkbox" checked> Engine arrows</label>
+          <div id="engine-style" class="choices" role="radiogroup" aria-label="How engine arrows are drawn"><button type="button" class="choice" role="radio" data-value="outline">Dashed</button><button type="button" class="choice" role="radio" data-value="filled">Filled</button></div>
+        </div>
+                <div id="engine-result" role="status">Turn on live analysis to follow the board with Stockfish. Evaluations are White-relative.</div>
+          <details class="help"><summary>About analysis and grades</summary><p class="hint">With live analysis on, every move in the tree is graded against the engine’s best move once both positions have been evaluated: Top, Strong, Good, Subpar, Error, Blunder. Click a line’s moves to play them on the board.</p></details>
+        </section>
+      </div>
+      <div class="pane" id="pane-annotate" role="tabpanel" aria-labelledby="tab-annotate" hidden>
+        <label id="comment-label" for="comment">Comment on starting position</label>
+        <textarea id="comment" rows="3" placeholder="Write a comment here…"></textarea>
+      <div id="nag-bar" class="nag-bar" role="group" aria-label="Move and position symbols">
+        <span class="kicker">SYMBOLS</span>
+        <div class="nag-group" data-group="move">
+          <button type="button" class="secondary nag" data-nag="1" title="Good move">!</button><button type="button" class="secondary nag" data-nag="2" title="Mistake">?</button><button type="button" class="secondary nag" data-nag="3" title="Brilliant move">!!</button><button type="button" class="secondary nag" data-nag="4" title="Blunder">??</button><button type="button" class="secondary nag" data-nag="5" title="Interesting move">!?</button><button type="button" class="secondary nag" data-nag="6" title="Dubious move">?!</button><button type="button" class="secondary nag" data-nag="7" title="Only move">□</button>
+        </div>
+        <div class="nag-group" data-group="position">
+          <button type="button" class="secondary nag" data-nag="10" title="Equal position">=</button><button type="button" class="secondary nag" data-nag="13" title="Unclear">∞</button><button type="button" class="secondary nag" data-nag="14" title="White is slightly better">+=</button><button type="button" class="secondary nag" data-nag="15" title="Black is slightly better">=+</button><button type="button" class="secondary nag" data-nag="16" title="White is better">±</button><button type="button" class="secondary nag" data-nag="17" title="Black is better">∓</button><button type="button" class="secondary nag" data-nag="18" title="White is winning">+−</button><button type="button" class="secondary nag" data-nag="19" title="Black is winning">−+</button>
+        </div>
+      </div>
+        <section id="marks-bar" aria-label="My marks">
+          <span class="kicker">ARROWS AND CIRCLES</span>
         <div class="marks-tools">
           <div class="mark-colors" role="radiogroup" aria-label="Mark colour">
             <button class="mark-color" type="button" role="radio" data-color="G" aria-checked="true" aria-label="Green (key 1)" title="Green · 1"></button>
@@ -76,52 +123,29 @@
           <button id="marks-clear" class="secondary" type="button" disabled>Clear marks</button>
         </div>
         <div id="marks-list"></div>
-        <p class="hint">Right-drag on the board for an arrow, right-click a square for a circle; draw it again to remove it. Hold Ctrl/⌘ for red, Alt for blue, both for yellow. On a trackpad, turn on Draw. Marks belong to the selected move, are solid on the board (engine arrows are dashed), and export to PGN for Lichess and ChessBase.</p>
-      </section>
-      <section id="analysis" aria-label="Engine analysis">
-        <div class="engine-heading"><span class="kicker">STOCKFISH 19 · LOCAL ANALYSIS</span><button id="analyse" class="secondary" type="button" aria-pressed="false">Live analysis: off</button></div>
-        <div class="engine-arrow-options">
-          <label class="check" for="arrows-toggle"><input id="arrows-toggle" type="checkbox" checked> Engine arrows</label>
-          <select id="engine-style" aria-label="How engine arrows are drawn"><option value="outline">as dashed outlines</option><option value="filled">filled</option></select>
-        </div>
-        <div id="engine-result" role="status">Turn on live analysis to follow the board with Stockfish. Evaluations are White-relative.</div>
-        <p id="grade-summary" class="grade-summary" hidden></p>
-        <p class="hint">With live analysis on, every move in the tree is graded against the engine’s best move once both positions have been evaluated: Top, Strong, Good, Subpar, Error, Blunder. Click a line’s moves to play them on the board.</p>
-      </section>
-      <div class="moves-heading"><span class="kicker">MOVE TREE · CLICK A MOVE TO GO THERE</span></div>
-      <div class="tree-navigation" aria-label="Move tree navigation">
-        <button id="back" class="secondary" type="button">← Previous move</button>
-        <button id="forward" class="secondary" type="button">Next move →</button>
+          <label class="check" for="marks-toggle"><input id="marks-toggle" type="checkbox" checked> Show my marks</label>
+          <details class="help"><summary>How to draw</summary><p class="hint">Right-drag on the board for an arrow, right-click a square for a circle; draw it again to remove it. Hold Ctrl/⌘ for red, Alt for blue, both for yellow. On a trackpad, turn on Draw. Marks belong to the selected move, are solid on the board (engine arrows are dashed), and export to PGN for Lichess and ChessBase.</p></details>
+        </section>
       </div>
-      <div class="tree-navigation" aria-label="Branch navigation">
-        <button id="previous-branch" class="secondary" type="button">← Branch</button>
-        <span id="branch-state" role="status">Starting position</span>
-        <button id="next-branch" class="secondary" type="button">Branch →</button>
-      </div>
-      <div id="moves" aria-label="Move history" aria-live="polite"></div>
-      <p class="hint">To create a branch, select an earlier move and play a different reply on the board. Click a variation in the move tree, or use Branch ← / → to switch between replies.</p>
-      <label id="comment-label" for="comment">Comment on starting position</label>
-      <textarea id="comment" rows="3" placeholder="Write a comment here…"></textarea>
-      <div id="nag-bar" class="nag-bar" role="group" aria-label="Move and position symbols">
-        <span class="kicker">SYMBOLS</span>
-        <div class="nag-group" data-group="move">
-          <button type="button" class="secondary nag" data-nag="1" title="Good move">!</button><button type="button" class="secondary nag" data-nag="2" title="Mistake">?</button><button type="button" class="secondary nag" data-nag="3" title="Brilliant move">!!</button><button type="button" class="secondary nag" data-nag="4" title="Blunder">??</button><button type="button" class="secondary nag" data-nag="5" title="Interesting move">!?</button><button type="button" class="secondary nag" data-nag="6" title="Dubious move">?!</button><button type="button" class="secondary nag" data-nag="7" title="Only move">□</button>
+      <div class="pane" id="pane-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+        <div class="tool-grid">
+          <button id="import-open" class="secondary" type="button">Import PGN…</button>
+          <button id="copy-pgn" class="secondary" type="button">Copy PGN</button>
+          <button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button>
+          <button id="delete-branch" class="secondary danger" type="button" title="Delete the selected move and everything after it">Delete move</button>
+          <button id="edit" class="secondary" type="button">Edit position</button>
+          <button id="fresh" class="secondary" type="button">New investigation</button>
         </div>
-        <div class="nag-group" data-group="position">
-          <button type="button" class="secondary nag" data-nag="10" title="Equal position">=</button><button type="button" class="secondary nag" data-nag="13" title="Unclear">∞</button><button type="button" class="secondary nag" data-nag="14" title="White is slightly better">+=</button><button type="button" class="secondary nag" data-nag="15" title="Black is slightly better">=+</button><button type="button" class="secondary nag" data-nag="16" title="White is better">±</button><button type="button" class="secondary nag" data-nag="17" title="Black is better">∓</button><button type="button" class="secondary nag" data-nag="18" title="White is winning">+−</button><button type="button" class="secondary nag" data-nag="19" title="Black is winning">−+</button>
-        </div>
-      </div>
-      <p id="comment-hint" class="hint">Type here, then click “Save moves & comments” above. Each move has its own comment.</p>
-      <div class="controls"><button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button><button id="delete-branch" class="secondary danger" type="button" title="Delete the selected move and everything after it">Delete move</button><button id="position-start" class="secondary" type="button">Go to start</button><button id="edit" class="secondary" type="button">Edit position</button><button id="fresh" class="secondary" type="button">New investigation</button><button id="copy-pgn" class="secondary" type="button">Copy PGN</button><button id="import-open" class="secondary" type="button">Import PGN…</button></div>
       <section id="import" class="import" hidden aria-label="Import PGN">
         <div class="marks-heading"><span class="kicker">IMPORT PGN · LICHESS, CHESSBASE, A BOOK'S FILE</span><button id="import-close" class="secondary" type="button" aria-label="Close import">×</button></div>
         <textarea id="import-text" rows="5" spellcheck="false" placeholder="Paste PGN here, or choose a file below…" aria-label="PGN to import"></textarea>
         <input id="import-file" type="file" accept=".pgn,.txt" aria-label="PGN file to import">
-        <select id="import-game" hidden aria-label="Game to import"></select>
+        <div id="import-game" class="choices choices-list" role="radiogroup" hidden aria-label="Game to import"></div>
         <p id="import-info" class="hint" role="status">Moves, variations, comments, symbols and arrows are imported. If the game passes through the selected position (for example the book's diagram), it is added from there.</p>
         <button id="import-apply" type="button" disabled>Add to this study</button>
       </section>
-      <textarea id="pgn-output" rows="6" readonly hidden aria-label="PGN to copy"></textarea>
+        <textarea id="pgn-output" rows="6" readonly hidden aria-label="PGN to copy"></textarea>
+      </div>
     </section>
     <p id="page" class="hint"></p>
   </main>

@@ -170,6 +170,10 @@ function normalizeNode(node, chess, isRoot, seen) {
     const marks = normalizeMarks(node.marks);
     if (isEmptyMarks(marks)) delete node.marks; else node.marks = marks;
   }
+  if (node.label !== undefined) {
+    const label = String(node.label ?? "").replace(/[{}\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (label && !isRoot) node.label = label; else delete node.label;
+  }
   if (node.nags !== undefined) {
     const nags = Array.isArray(node.nags) ? [...new Set(node.nags.map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 256))] : [];
     if (nags.length && !isRoot) node.nags = nags; else delete node.nags;
@@ -358,7 +362,7 @@ function pgnCommentText(comment) {
   return String(comment || "").replace(/[{}]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-export function investigationToPgn({ startFen, tree, annotationKey = "", attachmentKey = "", page = "?", annotationComment = "", savedAt = null, sourceLabel = "" }) {
+export function investigationToPgn({ startFen, tree, annotationKey = "", attachmentKey = "", page = "?", annotationComment = "", savedAt = null, sourceLabel = "", opening = null }) {
   const canonicalFen = validatedGame(startFen).fen();
   const sequence = (parent, chessIn) => {
     const game = new Chess(chessIn.fen());
@@ -379,7 +383,9 @@ export function investigationToPgn({ startFen, tree, annotationKey = "", attachm
       const marks = marksToPgnComment(main.marks);
       if (marks) out.push(`{${marks}}`);
       for (const alternative of node.children.slice(1)) {
-        out.push(`(${sequence({ children: [alternative] }, before)})`);
+        // a branch name travels as a comment at the start of the variation, as Lichess and ChessBase write it
+        const label = pgnCommentText(alternative.label);
+        out.push(`(${label ? `{${label}} ` : ""}${sequence({ children: [alternative] }, before)})`);
       }
       node = main;
       first = false;
@@ -406,6 +412,8 @@ export function investigationToPgn({ startFen, tree, annotationKey = "", attachm
     `[SetUp "1"]`,
     `[FEN "${canonicalFen}"]`,
   ];
+  if (opening?.eco) headers.push(`[ECO "${pgnHeaderValue(opening.eco)}"]`);
+  if (opening?.name) headers.push(`[Opening "${pgnHeaderValue(opening.name)}"]`);
   if (annotationKey) headers.push(`[ZhesstyAnnotation "${pgnHeaderValue(annotationKey)}"]`);
   if (attachmentKey) headers.push(`[ZhesstyAttachment "${pgnHeaderValue(attachmentKey)}"]`);
   headers.push(`[Source "${sourceLabel ? pgnHeaderValue(sourceLabel) : `PDF page ${pgnHeaderValue(page)}`}"]`);
@@ -449,4 +457,37 @@ export function mergeTree(tree, targetId, source) {
   };
   joinInto(target, source);
   return added;
+}
+
+/** Move an alternative one place up among its siblings; at the top it becomes the main line. */
+export function promoteNode(tree, nodeId) {
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    const index = node.children.findIndex(c => c.id === nodeId);
+    if (index > 0) {
+      [node.children[index - 1], node.children[index]] = [node.children[index], node.children[index - 1]];
+      return true;
+    }
+    if (index === 0) return false;
+    stack.push(...node.children);
+  }
+  return false;
+}
+
+/** The first move of the branch a node belongs to (the node that is not its parent's main child), or null on the main line. */
+export function branchStart(tree, nodeId) {
+  const path = [];
+  const find = node => {
+    if (node.id === nodeId) return true;
+    for (const [i, child] of node.children.entries()) {
+      path.push({ child, i });
+      if (find(child)) return true;
+      path.pop();
+    }
+    return false;
+  };
+  if (!find(tree)) return null;
+  for (let k = path.length - 1; k >= 0; k--) if (path[k].i > 0) return path[k].child.id;
+  return null;
 }

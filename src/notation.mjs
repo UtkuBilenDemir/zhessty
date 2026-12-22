@@ -262,6 +262,8 @@ function build(tokens, startFen, letters) {
       afterMove = true;
       continue;
     }
+    // the number did not lead to a playable move (a plan such as "and 9 Bb2"): keep it in the prose
+    if (expect) pendingProse.push(expect.loose ? String(expect.n) : `${expect.n}${expect.black ? "..." : "."}`);
     if (expect && !expect.loose) numberedMisses.push(`${expect.n}${expect.black ? "..." : "."}${tok.v}`);
     else if (expect?.loose && /^[KQRBNa-h0O]/.test(tok.v) && /[1-8]/.test(tok.v)) numberedMisses.push(`${expect.n} ${tok.v}`);
     expect = null;

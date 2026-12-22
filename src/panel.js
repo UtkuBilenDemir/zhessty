@@ -9,6 +9,7 @@ import {
 import { colorFromModifiers, engineArrowStyle, MARK_FILL, userArrowShape } from "./markview.mjs";
 import { findPosition, gameLabel, NAG_NAMES, NAG_TO_GLYPH, parsePgn, subtreeFrom } from "./pgn.mjs";
 import { parseMoveText } from "./notation.mjs";
+import { lookupOpening, openingAlong } from "./openings.mjs";
 import {
   collectPositions, createEvalCache, gradeNodes, nextNeeded, orderEntries,
 } from "./grading.mjs";
@@ -31,6 +32,8 @@ import {
   pathToNode,
   placementToGrid,
   play,
+  promoteNode,
+  branchStart,
   removeNode,
   replayLine,
   setPiece,
@@ -40,6 +43,53 @@ import {
 import "cm-chessboard/assets/chessboard.css";
 
 const $ = id => document.getElementById(id);
+
+// A row of toggle buttons that behaves like a <select> (value, options, "change" events).
+// Native dropdowns don't open inside Zotero's reader panels, so the panel uses these instead.
+function makeChoices(el) {
+  let current = "";
+  const mark = () => {
+    for (const b of el.querySelectorAll(".choice")) {
+      const on = b.dataset.value === current;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  };
+  const wire = b => b.addEventListener("click", () => {
+    if (current === b.dataset.value) return;
+    current = b.dataset.value;
+    mark();
+    el.dispatchEvent(new Event("change"));
+  });
+  Object.defineProperty(el, "value", { get: () => current, set: v => { current = String(v); mark(); } });
+  Object.defineProperty(el, "options", { get: () => [...el.querySelectorAll(".choice")].map(b => ({ value: b.dataset.value, text: b.textContent })) });
+  el.setOptions = options => {
+    el.replaceChildren(...options.map(o => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "choice";
+      b.setAttribute("role", "radio");
+      b.dataset.value = String(o.value);
+      b.textContent = o.text;
+      b.title = o.text;
+      wire(b);
+      return b;
+    }));
+    mark();
+  };
+  for (const b of el.querySelectorAll(".choice")) wire(b);
+  el.addEventListener("keydown", event => {
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
+    const buttons = [...el.querySelectorAll(".choice")];
+    const i = buttons.findIndex(b => b.dataset.value === current);
+    const next = buttons[(i + (event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length];
+    if (next) { next.click(); next.focus(); }
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  return el;
+}
+for (const id of ["ep-square", "engine-style", "import-game"]) makeChoices(document.getElementById(id));
 const labelFor = payload => (payload.free ? payload.page : `PDF page ${payload.page}`);
 let board;
 let game;
@@ -117,6 +167,8 @@ function update() {
   loadComment();
   renderMarksList();
   renderNagBar();
+  renderOpening();
+  updateBadges();
   if (!$("import").hidden) refreshImport();
   updateNavigation();
   updateSaveState();
@@ -381,6 +433,7 @@ function toggleNag(nag) {
   if (next.length) node.nags = next; else delete node.nags;
   renderNagBar();
   renderMoves();
+  updateBadges();
   updateSaveState();
 }
 
@@ -400,6 +453,18 @@ function readNotation(text) {
     const parsed = parseMoveText(text, replayLine(startFen, pathToNode(tree, id)).fen());
     if (parsed.moves && (!best || parsed.moves > best.parsed.moves)) best = { id, parsed };
   }
+  // A study still at the default move 1: if the book's text starts at move N from the diagram
+  // ("7 dxc5 Bxc5 8 b4"), adopt that numbering.
+  const first = /(\d{1,3})\s*(\.\s*\.\s*\.|…|\.)?\s*(?=[KQRBNa-hO0♔♕♖♗♘♚♛♜♝♞♙♟])/.exec(text);
+  const start = startFen.split(" ");
+  if (first && start[5] === "1" && Number(first[1]) > 1) {
+    const number = Number(first[1]);
+    const candidates = [{ id: "root", fen: [...start.slice(0, 5), String(number)].join(" ") }];
+    for (const c of candidates) {
+      const parsed = parseMoveText(text, c.fen);
+      if (parsed.moves && (!best || parsed.moves > best.parsed.moves)) best = { id: c.id, parsed, renumber: number };
+    }
+  }
   return best;
 }
 
@@ -407,10 +472,11 @@ function notationPlan(text) {
   const best = readNotation(text);
   if (!best) return null;
   const { id, parsed } = best;
+  const renumber = best.renumber ? ` The diagram becomes move ${best.renumber}, as in the book.` : "";
   const from = id === currentNodeId ? "from the selected position" : `from ${getNode(id)?.san ? `the position after ${getNode(id).san}` : "the start"}`;
   return {
     game: { errors: [] }, source: parsed.tree, targetId: id, notation: true,
-    where: `${from} (book notation${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} piece letters` : ""})`,
+    where: `${from} (book notation${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} piece letters` : ""}).${renumber}`.replace(/\)\.$/, ")"), renumber: best.renumber,
   };
 }
 
@@ -463,9 +529,9 @@ function loadImportText(text) {
   const here = startFen ? replayLine(startFen, pathToNode(tree, currentNodeId)).fen() : "";
   const options = importGames.slice(0, 500).map((g, i) => {
     const reaches = here && i < 300 && findPosition(g, here).length;
-    return new Option(`${reaches ? "✓ " : ""}${gameLabel(g, i)}`, String(i));
+    return { text: `${reaches ? "✓ " : ""}${gameLabel(g, i)}`, value: String(i) };
   });
-  select.replaceChildren(...options);
+  select.setOptions(options);
   select.hidden = importGames.length < 2;
   const firstMatch = options.findIndex(o => o.text.startsWith("✓ "));
   select.value = String(Math.max(0, firstMatch));
@@ -475,6 +541,7 @@ function loadImportText(text) {
 function applyImport() {
   const plan = importPlan();
   if (!plan?.source) return;
+  if (plan.renumber) renumberStudy(plan.renumber);
   const added = mergeTree(tree, plan.targetId, plan.source);
   rebuildIndex();
   update();
@@ -503,6 +570,7 @@ function commitMark(from, to, color) {
 
 function afterMarksChanged() {
   drawMarks();
+  updateBadges();
   renderMarksList();
   renderMoves();
   updateSaveState();
@@ -589,6 +657,7 @@ function setDrawMode(on) {
 }
 
 function setLiveButton() {
+  if ($("analysis-dot")) $("analysis-dot").hidden = !liveOn;
   $("analyse").setAttribute("aria-pressed", String(liveOn));
   $("analyse").textContent = `Live analysis: ${liveOn ? "on" : "off"}`;
 }
@@ -709,6 +778,12 @@ function loadComment() {
     : "Comment on starting position";
 }
 
+function lineEndId() {
+  let node = getNode(currentNodeId);
+  while (node?.children?.length) node = node.children[0];
+  return node?.id || currentNodeId;
+}
+
 function updateNavigation() {
   const node = getNode(currentNodeId);
   const parent = getNode(nodesById.get(currentNodeId)?.parentId);
@@ -722,17 +797,19 @@ function updateNavigation() {
   const after = node ? countDescendants(node) : 0;
   del.textContent = !parent ? "Delete move" : after ? `Delete move + ${after} after` : "Delete move";
   $("forward").disabled = !node?.children.length;
+  $("line-end").disabled = !node?.children.length;
+  $("position-start").disabled = currentNodeId === "root";
   $("previous-branch").disabled = !previous;
   $("next-branch").disabled = !next;
   $("previous-branch").title = previous ? `Go to alternative ${getNode(previous)?.san}` : "No earlier branch on this path";
   $("next-branch").title = next ? `Go to alternative ${getNode(next)?.san}` : "No later branch on this path";
   $("branch-state").textContent = parent
     ? siblings.length > 1
-      ? `${index === 0 ? "Main line" : "Variation"} · reply ${index + 1} of ${siblings.length}`
+      ? `${index === 0 ? "Main line" : "Variation"} · ${index + 1}/${siblings.length}`
       : previous || next
-        ? `Other branch earlier · ${node.san}`
-        : `${node.san} · no other branch`
-    : "Starting position · choose a move below";
+        ? `${node.san} · branch earlier`
+        : node.san
+    : "Start";
 }
 
 function updateSaveState() {
@@ -762,7 +839,8 @@ function renderMoves() {
     moves.append(empty);
     return;
   }
-  const renderSequence = (first, gameAtStart, host) => {
+  const renderSequence = (first, gameAtStart, host, prefix = "", depth = 0) => {
+    let letterIndex = 0;
     let node = first;
     const reference = new Chess(gameAtStart.fen());
     let row = null;
@@ -798,26 +876,257 @@ function renderMoves() {
       move.setAttribute("aria-label", `${color === "w" ? "White" : "Black"} ${node.san}, move ${number}${grade ? `, ${grade.verdict}` : ""}${node.comment ? ", commented" : ""}${node.marks ? ", with board marks" : ""}`);
       move.setAttribute("aria-current", String(currentNodeId === moveId));
       move.addEventListener("click", () => goToNode(moveId));
+      move.addEventListener("contextmenu", event => openBranchMenu(event, moveId));
       row.append(move);
       reference.move(node.san);
       const parent = getNode(nodesById.get(node.id)?.parentId);
       for (const alternative of parent?.children.slice(1) || []) {
         if (alternative.id === node.id || parent.children[0].id !== node.id) continue;
+        const tag = branchTag(prefix, depth, letterIndex++);
         const variation = document.createElement("div");
         variation.className = "variation";
-        const label = document.createElement("span");
-        label.className = "kicker";
-        label.textContent = "ALTERNATIVE · CLICK A MOVE TO FOLLOW THIS BRANCH";
-        variation.append(label);
+        variation.dataset.branch = alternative.id;
+        const collapsed = collapsedBranches.has(alternative.id);
+        variation.append(branchHeader(alternative, tag, before, collapsed));
         host.append(variation);
-        renderSequence(alternative, before, variation);
+        if (!collapsed) renderSequence(alternative, before, variation, tag, depth + 1);
       }
       node = node.children[0] || null;
       if (color === "b") row = null;
     }
   };
   renderSequence(tree.children[0], new Chess(startFen), moves);
+  // keep the selected move visible: expand a collapsed branch that contains it
+  if (!moves.querySelector(".notation-move[aria-current='true']") && currentNodeId !== "root") {
+    let id = currentNodeId;
+    let opened = false;
+    while (id && id !== "root") { if (collapsedBranches.delete(id)) opened = true; id = nodesById.get(id)?.parentId; }
+    if (opened) renderMoves();
+  }
 }
+
+// ---- Opening names (Lichess chess-openings, CC0), looked up by position ----
+let openingIndex = null;
+let openingLoad = null;
+function loadOpenings() {
+  openingLoad ??= fetch("resource://zhessty/openings.json")
+    .then(r => r.json())
+    .then(index => { openingIndex = index; if (startFen) { renderOpening(); renderMoves(); } })
+    .catch(() => { openingIndex = {}; });
+  return openingLoad;
+}
+
+function fensToNode(id) {
+  const game = new Chess(startFen);
+  const fens = [game.fen()];
+  for (const san of pathToNode(tree, id)) { game.move(san); fens.push(game.fen()); }
+  return fens;
+}
+
+function currentOpening() {
+  if (!openingIndex || !startFen) return null;
+  try { return openingAlong(openingIndex, fensToNode(currentNodeId)); } catch { return null; }
+}
+
+function mainLineOpening() {
+  if (!openingIndex || !startFen) return null;
+  let node = tree;
+  while (node.children.length) node = node.children[0];
+  try { return openingAlong(openingIndex, fensToNode(node.id)); } catch { return null; }
+}
+
+function renderOpening() {
+  const el = $("opening");
+  const found = currentOpening();
+  el.hidden = !found;
+  if (!found) return;
+  el.replaceChildren();
+  const eco = document.createElement("b");
+  eco.textContent = found.eco;
+  el.append(eco, document.createTextNode(found.name));
+  el.title = `${found.eco} ${found.name} (opening names: Lichess chess-openings)`;
+}
+
+// The name a branch adds: the opening at its first move, if it differs from where it branched off.
+function autoBranchName(node, gameBefore) {
+  if (!openingIndex) return "";
+  const after = new Chess(gameBefore.fen());
+  try { after.move(node.san); } catch { return ""; }
+  const here = lookupOpening(openingIndex, after.fen());
+  if (!here) return "";
+  const before = lookupOpening(openingIndex, gameBefore.fen());
+  return before?.name === here.name ? "" : here.name;
+}
+
+// ---- Branches: book-style labels (A, B, A1, A1a), names, collapse, promote, delete ----
+const collapsedBranches = new Set();
+
+// Book-style branch tags: A, B … then A1, A2 … then A1a, A1b … then A1a.1 …
+function branchTag(prefix, depth, index) {
+  if (depth === 0) return String.fromCharCode(65 + (index % 26));
+  if (depth === 1) return `${prefix}${index + 1}`;
+  if (depth === 2) return `${prefix}${String.fromCharCode(97 + (index % 26))}`;
+  return `${prefix}.${index + 1}`;
+}
+
+function moveLabelIn(game, san) {
+  return `${game.moveNumber()}${game.turn() === "w" ? "." : "..."}${san}`;
+}
+
+function countBranchMoves(node) { return 1 + countDescendants(node); }
+
+function branchHeader(node, tag, gameBefore, collapsed) {
+  const header = document.createElement("div");
+  header.className = "branch-head";
+  header.dataset.node = node.id;
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "branch-toggle";
+  toggle.textContent = collapsed ? "▸" : "▾";
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} branch ${tag}`);
+  toggle.addEventListener("click", () => toggleBranch(node.id));
+  const title = document.createElement("button");
+  title.type = "button";
+  title.className = "branch-title";
+  title.title = "Go to this branch";
+  const auto = node.label ? "" : autoBranchName(node, gameBefore);
+  title.textContent = `${tag}) ${moveLabelIn(gameBefore, node.san)}${node.label ? ` · ${node.label}` : ""}`;
+  if (auto) {
+    const span = document.createElement("span");
+    span.className = "auto-name";
+    span.textContent = ` · ${auto}`;
+    span.title = "Opening name found automatically; name the branch to replace it";
+    title.append(span);
+  }
+  if (collapsed) title.append(document.createTextNode(` (${countBranchMoves(node)} move${countBranchMoves(node) === 1 ? "" : "s"})`));
+  title.addEventListener("click", () => goToNode(node.id));
+  const actions = document.createElement("span");
+  actions.className = "branch-actions";
+  const action = (text, label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "branch-action";
+    b.textContent = text;
+    b.title = label;
+    b.setAttribute("aria-label", `${label} (${tag})`);
+    b.addEventListener("click", fn);
+    actions.append(b);
+  };
+  action("✎", "Name this branch", () => renameBranch(node.id, header));
+  action("▲", "Promote this branch", () => promoteBranch(node.id));
+  action("🗑", "Delete this branch", () => deleteMoves(node.id, true));
+  header.append(toggle, title, actions);
+  header.addEventListener("contextmenu", event => openBranchMenu(event, node.id));
+  return header;
+}
+
+function toggleBranch(id) {
+  if (collapsedBranches.has(id)) collapsedBranches.delete(id); else collapsedBranches.add(id);
+  renderMoves();
+}
+
+function renameBranch(id, header) {
+  const node = getNode(id);
+  if (!node) return;
+  const title = header?.querySelector(".branch-title");
+  if (!title) return;
+  const input = document.createElement("input");
+  input.className = "branch-name";
+  input.value = node.label || "";
+  input.placeholder = "Name, e.g. Exchange Variation";
+  input.setAttribute("aria-label", "Branch name");
+  let done = false;
+  const finish = save => {
+    if (done) return;
+    done = true;
+    if (save) {
+      const value = input.value.replace(/[{}\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (value) node.label = value; else delete node.label;
+      updateSaveState();
+    }
+    renderMoves();
+  };
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); finish(true); }
+    if (event.key === "Escape") { event.preventDefault(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+  title.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+function promoteBranch(id) {
+  if (!promoteNode(tree, id)) return;
+  rebuildIndex();
+  update();
+  const node = getNode(id);
+  const parent = getNode(nodesById.get(id)?.parentId);
+  status(parent?.children[0]?.id === id ? `${node.san} is now the main line. Save to keep it.` : `${node.san} moved up. Save to keep it.`);
+}
+
+// Delete a move and everything after it; `whole` deletes the branch from its first move.
+function deleteMoves(id, whole = false) {
+  const startId = whole ? (branchStart(tree, id) || id) : id;
+  const node = getNode(startId);
+  if (!node || startId === "root") return;
+  const after = countDescendants(node);
+  const what = after ? `${node.san} and the ${after} move${after === 1 ? "" : "s"} after it` : node.san;
+  if (!window.confirm(`Delete ${what}, with their comments and marks? This only becomes permanent when you save.`)) return;
+  const parentId = removeNode(tree, startId);
+  collapsedBranches.delete(startId);
+  rebuildIndex();
+  const keep = getNode(currentNodeId) ? currentNodeId : parentId;
+  currentNodeId = keep;
+  game = replayLine(startFen, pathToNode(tree, keep));
+  update();
+  status(`Deleted ${what}. Save to keep the change.`);
+}
+
+// Right-click menu on a move or a branch header: the same actions as the icons.
+function openBranchMenu(event, id) {
+  event.preventDefault();
+  closeMenu();
+  const node = getNode(id);
+  if (!node) return;
+  const start = nodesById.get(id) && getNode(nodesById.get(id).parentId)?.children[0]?.id !== id ? id : branchStart(tree, id);
+  const menu = document.createElement("div");
+  menu.id = "move-menu";
+  menu.className = "move-menu";
+  menu.setAttribute("role", "menu");
+  const item = (text, fn, enabled = true) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.textContent = text;
+    b.disabled = !enabled;
+    b.addEventListener("click", () => { closeMenu(); fn(); });
+    menu.append(b);
+  };
+  item(`Go to ${node.san}`, () => goToNode(id));
+  if (start) {
+    const head = getNode(start);
+    item(`Name branch (${head.san})…`, () => {
+      const header = document.querySelector(`.branch-head[data-node="${start}"]`);
+      if (header) renameBranch(start, header);
+    });
+    item("Promote branch", () => promoteBranch(start));
+    item(collapsedBranches.has(start) ? "Expand branch" : "Collapse branch", () => toggleBranch(start));
+    item("Delete whole branch", () => deleteMoves(start, false));
+  }
+  item(`Delete from here (${node.san} onwards)`, () => deleteMoves(id, false));
+  document.body.append(menu);
+  const { innerWidth: w, innerHeight: h } = window;
+  const box = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(event.clientX, w - box.width - 4)}px`;
+  menu.style.top = `${Math.min(event.clientY, h - box.height - 4)}px`;
+  menu.querySelector("button:not(:disabled)")?.focus();
+}
+
+function closeMenu() { document.getElementById("move-menu")?.remove(); }
+document.addEventListener("click", event => { if (!event.target.closest?.("#move-menu")) closeMenu(); });
+document.addEventListener("keydown", event => { if (event.key === "Escape") closeMenu(); });
 
 function onInput(event) {
   if (!game || $("play").hidden) return false;
@@ -846,10 +1155,11 @@ function castlingFromBoxes() {
   return castlingField(rights);
 }
 
-function syncCastling() {
+function syncCastling({ fromEditor = false } = {}) {
   const parts = $("fen").value.trim().split(/\s+/);
   const options = castlingOptions(parts[0]);
-  const typed = parts.length >= 3 ? parts[2] : null;   // a full FEN already says which rights exist
+  // a full FEN typed by hand says which rights exist; after editing the board, newly possible rights are offered again
+  const typed = !fromEditor && parts.length >= 3 ? parts[2] : null;
   for (const id of CASTLE_IDS) {
     const box = $(`castle-${id}`);
     // A right that stays possible keeps the user's choice; a newly possible one starts ticked.
@@ -874,10 +1184,10 @@ function syncEnPassant() {
     : enPassantAnyOptions(parts[0]);
   const typed = parts.length === 6 ? parts[3] : "-";
   const select = $("ep-square");
-  select.replaceChildren(
-    new Option("None", "-"),
-    ...candidates.map(({ square, side: who }) => new Option(`${square} (${who === "w" ? "White" : "Black"} to move)`, square)),
-  );
+  select.setOptions([
+    { text: "None", value: "-" },
+    ...candidates.map(({ square, side: who }) => ({ text: `${square} (${who === "w" ? "White" : "Black"} to move)`, value: square })),
+  ]);
   select.value = candidates.some(c => c.square === typed) ? typed : "-";
   $("enpassant").hidden = candidates.length === 0;
 }
@@ -948,7 +1258,7 @@ function commitPlacement(placement, { redraw = true } = {}) {
   const parts = $("fen").value.trim().split(/\s+/);
   parts[0] = placement;
   $("fen").value = parts.join(" ");
-  syncCastling();                                       // castling boxes follow what is still possible
+  syncCastling({ fromEditor: true });                   // castling boxes follow what is still possible
   if (parts.length === 6) {
     parts[2] = castlingFromBoxes();
     if (!enPassantOptions(parts[0], parts[1]).includes(parts[3])) parts[3] = "-";
@@ -975,6 +1285,29 @@ function enableSetupInput() {
   board.enableMoveInput(onSetupInput);
 }
 
+// The book's move number at the diagram (FEN full-move field).
+function moveNumberValue() {
+  const n = Number($("move-number").value);
+  return Number.isInteger(n) && n >= 1 && n <= 500 ? n : 1;
+}
+
+function applyMoveNumber() {
+  const parts = $("fen").value.trim().split(/\s+/);
+  if (parts.length !== 6) return;
+  parts[5] = String(moveNumberValue());
+  $("fen").value = parts.join(" ");
+  try { game = validatedGame($("fen").value); update(); } catch { /* checkSetup reports it */ }
+}
+
+// Renumber the study without touching its moves (only the full-move number differs).
+function renumberStudy(number) {
+  const parts = startFen.split(" ");
+  parts[5] = String(number);
+  startFen = parts.join(" ");
+  $("move-number").value = String(number);
+  game = replayLine(startFen, pathToNode(tree, currentNodeId));
+}
+
 function setTurn(side) {
   turn = side;
   applyOrientation();
@@ -987,6 +1320,7 @@ function setTurn(side) {
     $("fen").value = parts.join(" ");
   } else if (parts[0]) {
     $("fen").value = candidateFen(parts[0], side, castlingFromBoxes());
+    applyMoveNumber();
   }
   syncEnPassant();
   $("start").disabled = false;
@@ -1010,6 +1344,7 @@ function setup(placement, page, reliable) {
   enableSetupInput();
   $("page").textContent = page;
   $("fen").value = placement || "";
+  $("move-number").value = "1";
   syncCastling();
   turn = null;
   $("white").setAttribute("aria-pressed", "false");
@@ -1038,6 +1373,7 @@ function restoreInvestigation(payload) {
   turn = startFen.split(/\s+/)[1];
   applyOrientation();
   $("fen").value = startFen;
+  $("move-number").value = startFen.split(/\s+/)[5] || "1";
   $("white").setAttribute("aria-pressed", String(turn === "w"));
   $("black").setAttribute("aria-pressed", String(turn === "b"));
   $("start").disabled = false;
@@ -1073,6 +1409,7 @@ function requestSave() {
         startFen, tree, annotationKey: currentContext.key, attachmentKey: currentContext.attachmentKey,
         page: currentContext.page, annotationComment: currentContext.annotationComment,
         sourceLabel: currentContext.free ? currentContext.page : undefined,
+        opening: mainLineOpening(),
       }),
     },
   }, "*");
@@ -1172,7 +1509,11 @@ $("fen").addEventListener("input", () => {
 });
 for (const button of document.querySelectorAll(".piece-tool")) button.addEventListener("click", () => setEditTool(button.dataset.piece));
 $("board-clear").addEventListener("click", () => commitPlacement(EMPTY_PLACEMENT));
-$("board-start").addEventListener("click", () => commitPlacement(START_PLACEMENT));
+$("board-start").addEventListener("click", () => {
+  // the standard starting position: every castling right exists
+  for (const id of CASTLE_IDS) { $(`castle-${id}`).dataset.offered = "0"; }
+  commitPlacement(START_PLACEMENT);
+});
 $("board").addEventListener("click", event => {
   if ($("setup").hidden || !editTool) return;
   const square = event.target.closest?.("[data-square]")?.getAttribute("data-square");
@@ -1180,6 +1521,7 @@ $("board").addEventListener("click", event => {
   commitPlacement(setPiece(setupPlacement(), square, editTool === "erase" ? "" : editTool));
 });
 $("white").addEventListener("click", () => setTurn("w"));
+$("move-number").addEventListener("input", () => { applyMoveNumber(); checkSetup(); });
 $("black").addEventListener("click", () => setTurn("b"));
 $("close").addEventListener("click", () => {
   if (startFen && currentSnapshot() !== savedSnapshot && !window.confirm("Close Zhessty and discard unsaved changes?")) return;
@@ -1192,6 +1534,17 @@ $("start").addEventListener("click", () => {
     game = validatedGame($("fen").value);
     if (game.turn() !== turn) throw new Error("The FEN side to move differs from your selection.");
     const newFen = game.fen();
+    const samePosition = startFen && newFen.split(" ").slice(0, 4).join(" ") === startFen.split(" ").slice(0, 4).join(" ");
+    if (samePosition && !freshArmed && newFen !== startFen) {
+      // only the move number (or halfmove clock) changed: renumber, keep the moves
+      startFen = newFen;
+      game = replayLine(startFen, pathToNode(tree, currentNodeId));
+      $("setup").hidden = true;
+      $("play").hidden = false;
+      update();
+      status(`Renumbered: the diagram is now move ${newFen.split(" ")[5]}. Save to keep it.`);
+      return;
+    }
     if (startFen && newFen !== startFen && !freshArmed
       && !window.confirm("Changing the starting FEN will clear the current move tree. Continue?")) return;
     if (freshArmed || newFen !== startFen) {
@@ -1222,6 +1575,7 @@ function switchBranch(offset) {
 $("previous-branch").addEventListener("click", () => switchBranch(-1));
 $("next-branch").addEventListener("click", () => switchBranch(1));
 $("position-start").addEventListener("click", () => goToNode("root"));
+$("line-end").addEventListener("click", () => goToNode(lineEndId()));
 for (const button of document.querySelectorAll(".flip")) {
   button.addEventListener("click", () => { flipped = !flipped; applyOrientation(); });
 }
@@ -1255,6 +1609,7 @@ $("comment").addEventListener("input", () => {
   const node = getNode(currentNodeId);
   if (!node) return;
   node.comment = $("comment").value;
+  updateBadges();
   renderMoves();
   updateSaveState();
 });
@@ -1264,6 +1619,7 @@ $("copy-pgn").addEventListener("click", async () => {
     startFen, tree, annotationKey: currentContext.key, attachmentKey: currentContext.attachmentKey,
     page: currentContext.page, annotationComment: currentContext.annotationComment,
         sourceLabel: currentContext.free ? currentContext.page : undefined,
+    opening: mainLineOpening(),
   });
   try {
     await navigator.clipboard.writeText(text);
@@ -1281,6 +1637,7 @@ $("fresh").addEventListener("click", () => {
   $("play").hidden = true;
   $("setup").hidden = false;
   $("fen").value = startFen;
+  $("move-number").value = startFen.split(" ")[5] || "1";
   syncCastling();
   enableSetupInput();
   status("Confirm the FEN and side to move, then start a new investigation.");
@@ -1289,6 +1646,7 @@ $("edit").addEventListener("click", () => {
   $("play").hidden = true;
   $("setup").hidden = false;
   $("fen").value = startFen;
+  $("move-number").value = startFen.split(" ")[5] || "1";
   syncCastling();
   enableSetupInput();
   status("Edit the starting position. Changing the FEN will start a new move tree.");
@@ -1373,6 +1731,7 @@ function playText(text) {
   const best = readNotation(text);
   if (!best) { status("No moves in the selection fit this line. Select the move first, or include its move number.", true); return; }
   const { parsed } = best;
+  if (best.renumber) renumberStudy(best.renumber);
   const added = mergeTree(tree, best.id, parsed.tree);
   rebuildIndex();
   // follow the main line of what was read
@@ -1389,7 +1748,43 @@ function playText(text) {
   currentNodeId = id;
   game = replayLine(startFen, pathToNode(tree, id));
   update();
-  status(`Played ${parsed.moves} move${parsed.moves === 1 ? "" : "s"} from the book${added < parsed.moves ? ` (${parsed.moves - added} already in your study)` : ""}${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} notation` : ""}. Save to keep them.`);
+  status(`${best.renumber ? `The diagram is move ${best.renumber} in the book; numbering adjusted. ` : ""}Played ${parsed.moves} move${parsed.moves === 1 ? "" : "s"} from the book${added < parsed.moves ? ` (${parsed.moves - added} already in your study)` : ""}${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} notation` : ""}. Save to keep them.`);
 }
 
+// ---- Tabs below the board: Moves, Analysis, Marks, Tools ----
+const TABS = ["moves", "analysis", "annotate", "tools"];
+function showTab(name) {
+  if (!TABS.includes(name)) name = "moves";
+  for (const tab of TABS) {
+    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+    $(`tab-${tab}`).tabIndex = tab === name ? 0 : -1;
+    $(`pane-${tab}`).hidden = tab !== name;
+  }
+  remember("zhessty-tab", name);
+}
+for (const tab of TABS) $(`tab-${tab}`).addEventListener("click", () => showTab(tab));
+showTab(stored("zhessty-tab", "moves").replace("marks", "annotate"));
+
+// Badges: analysis on; how many annotations (comment, symbols, arrows and circles) this move has.
+function updateBadges() {
+  $("analysis-dot").hidden = !liveOn;
+  const node = getNode(currentNodeId);
+  const marks = node?.marks;
+  const count = (marks?.arrows.length || 0) + (marks?.squares.length || 0) + (node?.nags?.length || 0) + (node?.comment?.trim() ? 1 : 0);
+  $("marks-count").hidden = !count;
+  $("marks-count").textContent = String(count);
+}
+
+// Keys as in Vizier: ← previous move, → next move, anywhere except while typing.
+// (Zhessty adds ↑/↓ for switching branches, and Home/End.)
+window.addEventListener("keydown", event => {
+  if ($("play").hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+  const map = { ArrowLeft: "back", ArrowRight: "forward", ArrowUp: "previous-branch", ArrowDown: "next-branch", Home: "position-start", End: "line-end" };
+  const button = $(map[event.key]);
+  if (button && !button.disabled) { button.click(); event.preventDefault(); }
+});
+
+void loadOpenings();
 window.parent.postMessage({ source: "zhessty-panel", token: panelToken, action: "ready" }, "*");

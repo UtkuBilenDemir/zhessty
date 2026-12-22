@@ -9,7 +9,7 @@ const required = [
   "manifest.json", "bootstrap.js", "icon.svg", "icon-48.png", "icon-96.png",
   "content/logo.svg", "content/panel.html", "content/panel.js", "content/panel.css",
   "content/workspace.html", "content/workspace.js", "content/workspace.css",
-  "content/model/chess-tiles-v2.onnx", "content/standard.svg",
+  "content/model/chess-tiles-v2.onnx", "content/standard.svg", "content/openings.json",
   "content/ort/ort-wasm-simd-threaded.mjs", "content/ort/ort-wasm-simd-threaded.wasm",
   "content/engine/stockfish-19-lite-single.js", "content/engine/stockfish-19-lite-single.wasm",
   "content/engine/COPYING.txt", "content/NOTICE.md",

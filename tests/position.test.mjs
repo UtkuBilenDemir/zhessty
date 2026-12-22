@@ -271,3 +271,37 @@ test("before a side is chosen, en passant captures for either side are listed wi
   assert.deepEqual(enPassantAnyOptions("4k3/8/8/3pP3/3pP3/8/8/4K3").map(o => o.square + o.side), ["d6w", "e3b"]);
   assert.deepEqual(enPassantAnyOptions("4k3/8/8/8/8/8/8/4K3"), []);
 });
+
+import { branchStart, promoteNode } from "../src/position.mjs";
+import { parsePgn } from "../src/pgn.mjs";
+test("branches: promote moves an alternative up, branchStart finds the branch's first move", () => {
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  const d4 = appendMoveToTree(tree, "root", "d4");
+  const c4 = appendMoveToTree(tree, "root", "c4");
+  const c5 = appendMoveToTree(tree, c4, "c5");
+  assert.equal(branchStart(tree, c5), c4);
+  assert.equal(branchStart(tree, e4), null);
+  assert.ok(promoteNode(tree, c4));
+  assert.deepEqual(tree.children.map(c => c.san), ["e4", "c4", "d4"]);
+  assert.ok(promoteNode(tree, c4));
+  assert.deepEqual(tree.children.map(c => c.san), ["c4", "e4", "d4"], "promoted to the main line");
+  assert.equal(promoteNode(tree, c4), false);
+});
+
+test("branch names are saved and round-trip through PGN as a variation's opening comment", () => {
+  const startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  const tree = createEmptyTree();
+  const e4 = appendMoveToTree(tree, "root", "e4");
+  appendMoveToTree(tree, e4, "e5");
+  const c5 = appendMoveToTree(tree, e4, "c5");
+  tree.children[0].children[1].label = "Sicilian {Defence}";
+  const saved = validateInvestigation({ startFen, tree: structuredClone(tree) });
+  assert.equal(saved.tree.children[0].children[1].label, "Sicilian Defence");
+  const pgn = investigationToPgn({ startFen, tree: saved.tree, page: "1" });
+  assert.match(pgn, /1\. e4 e5 \(\{Sicilian Defence\} 1\.\.\. c5\)/);
+  const [game] = parsePgn(pgn);
+  assert.equal(game.tree.children[0].children[1].label, "Sicilian Defence");
+  assert.equal(game.tree.children[0].comment, "", "the name did not leak into the parent's comment");
+  assert.ok(c5);
+});

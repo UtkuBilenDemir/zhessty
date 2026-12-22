@@ -12,6 +12,7 @@ are included in the add-on under `content/licenses/` and `content/engine/`.
 | **cm-chessboard 8.x** | MIT | © 2017 Stefan Haack. <https://github.com/shaack/cm-chessboard> |
 | **Piece sprite** (`standard.svg`) | CC BY-SA 3.0 | By Cburnett and Rfc1394 (Wikimedia Commons), adapted by shaack for cm-chessboard. <https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard>. Shipped unmodified as a separate file; the share-alike term applies to that file, not to the plugin's code. |
 | **chess.js 1.4.0** | BSD-2-Clause | © 2025 Jeff Hlywa. <https://github.com/jhlywa/chess.js> |
+| **Lichess chess-openings** (opening names and ECO codes) | CC0-1.0 | Public domain dedication by the Lichess contributors. <https://github.com/lichess-org/chess-openings>. Converted at build time into a position index (`openings.json`). |
 
 ## Move grades
 

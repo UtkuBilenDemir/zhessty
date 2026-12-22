@@ -128,3 +128,17 @@ test("learned junk settles a later ambiguous move the same way", () => {
   assert.equal(fuzzyMove(both, "liJd2", learned).san, "Nd2");
   assert.equal(fuzzyMove(both, "zzd2", new Map()), null, "unknown junk with two candidates stays unread");
 });
+
+test("figurines as printed in books (the user's example): ♗xc5, dot-less numbers", () => {
+  // Black has just played ...c5 against White's d4 set-up; White to play move 7
+  const fen = "rnbqk2r/pp3ppp/4pn2/2pp4/1bPP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 0 7";
+  const r = parseMoveText("tension and developing the queen. 7 dxc5 ♗xc5 8 b4 and 9 ♗b2.", fen);
+  assert.deepEqual(main(r.tree).slice(0, 3), ["dxc5", "Bxc5", "b4"]);
+});
+
+test("a numbered plan that can't be played stays readable in the comment", () => {
+  const fen = "rnbqk2r/pp3ppp/4pn2/2pp4/1bPP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 0 7";
+  const r = parseMoveText("7 dxc5 ♗xc5 8 b4 and 9 ♗b2.", fen);
+  const b4 = r.tree.children[0].children[0].children[0];
+  assert.equal(b4.comment, "and 9 ♗b2.".replace("♗", "B"));
+});

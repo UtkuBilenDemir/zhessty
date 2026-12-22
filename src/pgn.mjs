@@ -125,11 +125,19 @@ function buildGame(headers, tokens) {
     let before = { node: parent, fen, moved: false }; // position before the last move of this line
     let chessFen = fen;
     let dead = false;                  // an illegal move stops this line (its variations are skipped too)
+    let openingComment = null;         // a comment before a variation's first move: its name
     while (i < tokens.length) {
       const tok = tokens[i];
       if (tok.t === ")") { i += 1; return; }
       i += 1;
-      if (tok.t === "comment") { addComment(current, tok.value); continue; }
+      if (tok.t === "comment") {
+        if (parent !== root && !before.moved && openingComment === null) {
+          const parsed = parsePgnComment(tok.value);
+          if (parsed.text && parsed.text.length <= 80 && isEmptyMarks(parsed.marks)) { openingComment = parsed.text; continue; }
+        }
+        addComment(current, tok.value);
+        continue;
+      }
       if (tok.t === "nag") { if (before.moved && !dead) current.nags = [...new Set([...(current.nags || []), tok.value])]; continue; }
       if (tok.t === "(") {
         if (dead || !before.moved) { skip(); continue; }    // nothing to branch from
@@ -148,6 +156,7 @@ function buildGame(headers, tokens) {
       const node = existing || { id: `n${nextId++}`, san: played.san, comment: "", children: [] };
       if (!existing) current.children.push(node);
       if (move.nags.length) node.nags = [...new Set([...(node.nags || []), ...move.nags])];
+      if (openingComment) { if (!existing) node.label = openingComment; openingComment = null; }
       before = { node: current, fen: chessFen, moved: true };
       current = node;
       chessFen = game.fen();

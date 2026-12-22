@@ -32,6 +32,12 @@ for (const name of ["panel.html", "panel.css", "workspace.html", "workspace.css"
 
 // Notices and licences travel with the binary.
 await copy("NOTICE.md", "content/NOTICE.md");
+// Opening names (Lichess chess-openings, CC0), indexed by position.
+{
+  const { buildOpeningIndex } = await import(new URL("src/openings.mjs", root));
+  const tsv = await Promise.all(["a", "b", "c", "d", "e"].map(l => readFile(new URL(`data/openings/${l}.tsv`, root), "utf8")));
+  await writeFile(new URL("content/openings.json", target), JSON.stringify(buildOpeningIndex(tsv)));
+}
 await copy("LICENSE", "content/licenses/COPYING-GPL-3.0.txt");
 await copy("licenses/onnxruntime-LICENSE.txt", "content/licenses/onnxruntime-LICENSE.txt");
 await copy("licenses/pieces-CC-BY-SA-3.0.txt", "content/licenses/pieces-CC-BY-SA-3.0.txt");
