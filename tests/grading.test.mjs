@@ -103,3 +103,17 @@ test("the cache keeps the deepest result and persists", () => {
   assert.equal(fenKey("4k3/8/8/8/8/8/4P3/4K3 w - - 5 9"), "4k3/8/8/8/8/8/4P3/4K3 w - -");
   assert.equal(cache.get("4k3/8/8/8/8/8/4P3/4K3 w - - 5 9").cp, 1);
 });
+
+import { bookDisagreement } from "../src/grading.mjs";
+test("book symbols that the engine contradicts are flagged; risk symbols and agreement are not", () => {
+  const g = (verdict, loss = 0) => ({ verdict, loss, bestSan: "Nf3" });
+  assert.equal(bookDisagreement([1], g("Top")), null);
+  assert.equal(bookDisagreement([1], g("Good", 40)), null);
+  assert.match(bookDisagreement([1], g("Error", 180)).text, /Marked !, but the engine grades it Error \(180 cp lost; top choice Nf3\)/);
+  assert.equal(bookDisagreement([3], g("Blunder", 100000)).kind, "overrated");
+  assert.match(bookDisagreement([4], g("Top")).text, /Marked \?\?, but the engine grades it Top \(its first choice\)/);
+  assert.equal(bookDisagreement([2], g("Subpar", 60)), null);
+  assert.equal(bookDisagreement([5], g("Blunder", 400)), null, "!? is about risk");
+  assert.equal(bookDisagreement([6], g("Top")), null, "?! is about risk");
+  assert.equal(bookDisagreement([1], null), null);
+});

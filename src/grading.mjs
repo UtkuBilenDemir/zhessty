@@ -149,3 +149,26 @@ export function createEvalCache(storage = null, storageKey = "zhessty-eval-v1", 
     get size() { return map.size; },
   };
 }
+
+// The book's own verdict (its move symbol) against the engine's grade.
+const BOOK_PRAISE = { 1: "!", 3: "!!" };
+const BOOK_CRITICISM = { 2: "?", 4: "??" };
+
+/**
+ * When a book symbol and the engine clearly disagree, a short explanation; otherwise null.
+ * "!"/"!!" but the engine says Subpar/Error/Blunder, or "?"/"??" but the engine says Top/Strong.
+ * "!?" and "?!" are opinions about risk, not accuracy, so they are never flagged.
+ */
+export function bookDisagreement(nags, grade) {
+  if (!grade || !nags?.length) return null;
+  const praise = nags.map(n => BOOK_PRAISE[n]).find(Boolean);
+  const criticism = nags.map(n => BOOK_CRITICISM[n]).find(Boolean);
+  const lost = grade.loss >= 100000 ? "decisive" : `${grade.loss} cp`;
+  if (praise && ["Subpar", "Error", "Blunder"].includes(grade.verdict)) {
+    return { kind: "overrated", symbol: praise, text: `Marked ${praise}, but the engine grades it ${grade.verdict} (${lost} lost; top choice ${grade.bestSan || "—"}).` };
+  }
+  if (criticism && ["Top", "Strong"].includes(grade.verdict)) {
+    return { kind: "underrated", symbol: criticism, text: `Marked ${criticism}, but the engine grades it ${grade.verdict}${grade.verdict === "Top" ? " (its first choice)" : ` (${lost} lost)`}.` };
+  }
+  return null;
+}

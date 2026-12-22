@@ -11,6 +11,12 @@
     <header><div class="brand"><img class="logo" src="logo.svg" width="34" height="34" alt=""><div><h1>Zhessty</h1></div></div><button id="workspace" class="secondary" type="button">Workspace ↗</button><button id="close" class="secondary" aria-label="Close panel">×</button></header>
     <div id="status" role="status">Select a diagram annotation to begin.</div>
     <div id="board" aria-label="Interactive chess board"></div>
+    <p id="opening" class="opening" role="status" hidden></p>
+    <div id="whynot-result" class="whynot-result" role="status" hidden>
+          <p id="whynot-text"></p>
+          <div class="whynot-actions"><button id="whynot-play" class="secondary" type="button">Play it anyway</button><button id="whynot-keep" class="secondary" type="button">Keep as my arrows</button><button id="whynot-clear" class="secondary" type="button" aria-label="Clear the preview">×</button></div>
+        </div>
+    <p id="threat-caption" class="threat-caption" role="status" hidden><span id="threat-caption-text"></span><button id="threat-off" type="button" title="Turn the threat view off (key T)" aria-label="Turn the threat view off">×</button></p>
     <section id="setup">
       <div id="editor" class="editor">
         <span class="kicker">FIX THE PIECES</span>
@@ -37,10 +43,8 @@
       </div>
       <label for="fen">Position</label>
       <input id="fen" spellcheck="false" aria-label="FEN position">
-      <div class="turn">
-        <span class="kicker">SIDE TO MOVE</span>
-        <button id="white" class="secondary" type="button">White</button>
-        <button id="black" class="secondary" type="button">Black</button>
+      <div class="turn move-number-row">
+        <span class="kicker">MOVE NUMBER AT THE DIAGRAM</span>
         <label class="move-no-field" for="move-number">at move <input id="move-number" type="number" min="1" max="500" value="1" inputmode="numeric" aria-describedby="move-number-hint"></label>
         <span id="move-number-hint" class="hint">The book's move number at the diagram, so its moves line up (e.g. 7 for “7 dxc5”). Book text you play can also set it.</span>
       </div>
@@ -56,8 +60,15 @@
         <div id="ep-square" class="choices" role="radiogroup" aria-label="En passant capture available right now"></div>
       </div>
       <p class="hint">A diagram cannot show whose turn it is, or whether a king or rook has already moved. Choose the side to move, and tick only the castling rights that still exist in the game. If the last move was a two-square pawn advance that allows en passant, pick the capture above (it is only offered when the pawns make it possible, and picking it also sets whose move it is); otherwise leave it on None.</p>
-      <button id="start" disabled type="button">Start playing</button>
       <button class="flip secondary" type="button" aria-pressed="false" title="Turn the board around">Flip board</button>
+      <div class="setup-bar" role="group" aria-label="Side to move and start">
+        <div id="side-choice" class="side-choice" role="radiogroup" aria-label="Side to move">
+          <span class="kicker">TO MOVE</span>
+          <button id="white" class="secondary" type="button">White</button>
+          <button id="black" class="secondary" type="button">Black</button>
+        </div>
+        <button id="start" disabled type="button">Choose who moves</button>
+      </div>
     </section>
     <section id="play" hidden>
       <div class="save-bar">
@@ -75,7 +86,6 @@
         <button id="next-branch" class="secondary" type="button" title="Next branch (↓)" aria-label="Next branch">↓</button>
         <span id="branch-state" role="status">Starting position</span>
       </div>
-      <p id="opening" class="opening" role="status" hidden></p>
       <div class="tabs" role="tablist" aria-label="Panel sections">
         <button class="tab" type="button" role="tab" id="tab-moves" aria-controls="pane-moves" aria-selected="true">Moves</button>
         <button class="tab" type="button" role="tab" id="tab-analysis" aria-controls="pane-analysis" aria-selected="false">Analysis <span class="tab-dot" id="analysis-dot" hidden></span></button>
@@ -85,11 +95,22 @@
       <div class="pane" id="pane-moves" role="tabpanel" aria-labelledby="tab-moves">
         <p id="grade-summary" class="grade-summary" hidden></p>
         <div id="moves" aria-label="Move history" aria-live="polite"></div>
+
         <details class="help"><summary>How branches work</summary><p class="hint">To create a branch, select an earlier move and play a different reply on the board. Name, collapse, promote or delete a branch with the icons on its header, or right-click any move. ↑ / ↓ switch between replies.</p></details>
       </div>
       <div class="pane" id="pane-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
         <section id="analysis" aria-label="Engine analysis">
         <div class="engine-heading"><span class="kicker">STOCKFISH 19 · LOCAL ANALYSIS</span><button id="analyse" class="secondary" type="button" aria-pressed="false">Live analysis: off</button></div>
+        <div class="threat-row">
+          <button id="threat" class="secondary" type="button" aria-pressed="false" title="Show what the opponent threatens (key T)">Show threat</button>
+          <span id="threat-info" class="hint" role="status"></span>
+          <details class="help inline-help"><summary aria-label="About the threat view"></summary><p class="hint">Shows what your opponent would do if it were their move again, and what ignoring it would cost: a red dashed arrow and a line under the board. Minor threats are shown faintly. Stockfish searches the position with the other side to move ("null move"), so in rare endgames where any move hurts (zugzwang) it can look odd. Off by default.</p></details>
+        </div>
+        <div class="threat-row">
+          <button id="whynot" class="secondary" type="button" aria-pressed="false" title="Test one move without playing it (key W)">Test a move</button>
+          <span id="whynot-hint" class="hint" hidden>Make the move on the board · Esc cancels</span>
+          <details class="help inline-help"><summary aria-label="About testing a move"></summary><p class="hint">Press it, then make a move on the board: it is not played. Stockfish checks it and the result appears under the board: what the move leads to in plain words, the reply, and a better move if there is one (blue = your move, red = the reply, green dashed = better). Then play it anyway, keep it as your arrows, or close it.</p></details>
+        </div>
         <div class="engine-arrow-options">
           <label class="check" for="arrows-toggle"><input id="arrows-toggle" type="checkbox" checked> Engine arrows</label>
           <div id="engine-style" class="choices" role="radiogroup" aria-label="How engine arrows are drawn"><button type="button" class="choice" role="radio" data-value="outline">Dashed</button><button type="button" class="choice" role="radio" data-value="filled">Filled</button></div>
@@ -101,14 +122,10 @@
       <div class="pane" id="pane-annotate" role="tabpanel" aria-labelledby="tab-annotate" hidden>
         <label id="comment-label" for="comment">Comment on starting position</label>
         <textarea id="comment" rows="3" placeholder="Write a comment here…"></textarea>
-      <div id="nag-bar" class="nag-bar" role="group" aria-label="Move and position symbols">
-        <span class="kicker">SYMBOLS</span>
-        <div class="nag-group" data-group="move">
-          <button type="button" class="secondary nag" data-nag="1" title="Good move">!</button><button type="button" class="secondary nag" data-nag="2" title="Mistake">?</button><button type="button" class="secondary nag" data-nag="3" title="Brilliant move">!!</button><button type="button" class="secondary nag" data-nag="4" title="Blunder">??</button><button type="button" class="secondary nag" data-nag="5" title="Interesting move">!?</button><button type="button" class="secondary nag" data-nag="6" title="Dubious move">?!</button><button type="button" class="secondary nag" data-nag="7" title="Only move">□</button>
-        </div>
-        <div class="nag-group" data-group="position">
-          <button type="button" class="secondary nag" data-nag="10" title="Equal position">=</button><button type="button" class="secondary nag" data-nag="13" title="Unclear">∞</button><button type="button" class="secondary nag" data-nag="14" title="White is slightly better">+=</button><button type="button" class="secondary nag" data-nag="15" title="Black is slightly better">=+</button><button type="button" class="secondary nag" data-nag="16" title="White is better">±</button><button type="button" class="secondary nag" data-nag="17" title="Black is better">∓</button><button type="button" class="secondary nag" data-nag="18" title="White is winning">+−</button><button type="button" class="secondary nag" data-nag="19" title="Black is winning">−+</button>
-        </div>
+      <div id="nag-bar" class="nag-bar" role="group" aria-label="Symbols for the selected move (keys ! and ?)">
+        <div class="nag-group" data-group="move"><button type="button" class="secondary nag" data-nag="1" title="Good move">!</button><button type="button" class="secondary nag" data-nag="2" title="Mistake">?</button><button type="button" class="secondary nag" data-nag="3" title="Brilliant move">!!</button><button type="button" class="secondary nag" data-nag="4" title="Blunder">??</button><button type="button" class="secondary nag" data-nag="5" title="Interesting move">!?</button><button type="button" class="secondary nag" data-nag="6" title="Dubious move">?!</button><button type="button" class="secondary nag" data-nag="7" title="Only move">□</button></div>
+        <button id="nag-more" class="secondary nag-more" type="button" aria-expanded="false" aria-controls="nag-pos" title="Position symbols (=, ±, +− …)">± ▾</button>
+        <div id="nag-pos" class="nag-group nag-pop" data-group="position" hidden><button type="button" class="secondary nag" data-nag="10" title="Equal position">=</button><button type="button" class="secondary nag" data-nag="13" title="Unclear">∞</button><button type="button" class="secondary nag" data-nag="14" title="White is slightly better">+=</button><button type="button" class="secondary nag" data-nag="15" title="Black is slightly better">=+</button><button type="button" class="secondary nag" data-nag="16" title="White is better">±</button><button type="button" class="secondary nag" data-nag="17" title="Black is better">∓</button><button type="button" class="secondary nag" data-nag="18" title="White is winning">+−</button><button type="button" class="secondary nag" data-nag="19" title="Black is winning">−+</button></div>
       </div>
         <section id="marks-bar" aria-label="My marks">
           <span class="kicker">ARROWS AND CIRCLES</span>

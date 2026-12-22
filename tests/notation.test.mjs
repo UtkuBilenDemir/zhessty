@@ -142,3 +142,8 @@ test("a numbered plan that can't be played stays readable in the comment", () =>
   const b4 = r.tree.children[0].children[0].children[0];
   assert.equal(b4.comment, "and 9 ♗b2.".replace("♗", "B"));
 });
+
+test("the parser reports the position where reading ended (as a book's '(D)' diagram shows it)", () => {
+  const r = parseMoveText("Queen's Gambit Declined 1 d4 d5 2 c4 e6", START);
+  assert.equal(r.finalFen.split(" ").slice(0, 2).join(" "), "rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w");
+});

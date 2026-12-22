@@ -279,5 +279,7 @@ function build(tokens, startFen, letters) {
     afterMove = false;
   }
   attachProse();
-  return { tree: root, moves, skipped, numbered, numberedMisses, fuzzy };
+  // where the reading ended: the position after the last move read (e.g. the one a "(D)" diagram shows)
+  const finalFen = line[line.length - 1]?.fen || startFen;
+  return { tree: root, moves, skipped, numbered, numberedMisses, fuzzy, finalFen };
 }

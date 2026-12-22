@@ -305,3 +305,10 @@ test("branch names are saved and round-trip through PGN as a variation's opening
   assert.equal(game.tree.children[0].comment, "", "the name did not leak into the parent's comment");
   assert.ok(c5);
 });
+
+import { nullMoveFen } from "../src/position.mjs";
+test("null move: the other side to move, no en passant, numbering kept consistent; none while in check", () => {
+  assert.equal(nullMoveFen("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3"), "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4");
+  assert.equal(nullMoveFen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"), "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 1 2");
+  assert.equal(nullMoveFen("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"), null, "White is mated/in check");
+});

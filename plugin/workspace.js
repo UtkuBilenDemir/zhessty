@@ -53,7 +53,7 @@ function render() {
   list.replaceChildren();
   const needle = $("filter").value.trim().toLocaleLowerCase();
   const matches = entries.filter(entry =>
-    `${entry.title} ${entry.label || entry.page}`.toLocaleLowerCase().includes(needle));
+    `${entry.title} ${entry.label || entry.page} ${entry.opening || ""}`.toLocaleLowerCase().includes(needle));
   if (!matches.length) {
     const empty = document.createElement("p");
     empty.className = "hint";
@@ -68,6 +68,10 @@ function render() {
     const meta = document.createElement("span");
     meta.className = "meta";
     meta.textContent = `${entry.label} · ${entry.savedAt ? entry.savedAt.slice(0, 10) : "saved"}`;
+    const opening = document.createElement("span");
+    opening.className = "meta opening-meta";
+    opening.textContent = entry.opening || "";
+    opening.hidden = !entry.opening;
     const actions = document.createElement("div");
     actions.className = "actions";
     const analyse = document.createElement("button");
@@ -86,7 +90,7 @@ function render() {
       catch (error) { message(`Could not open PDF: ${error.message || error}`); }
     });
     actions.append(analyse, open);
-    card.append(title, meta, actions);
+    card.append(title, meta, opening, actions);
     list.append(card);
   }
 }

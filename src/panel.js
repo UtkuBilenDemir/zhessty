@@ -10,8 +10,9 @@ import { colorFromModifiers, engineArrowStyle, MARK_FILL, userArrowShape } from 
 import { findPosition, gameLabel, NAG_NAMES, NAG_TO_GLYPH, parsePgn, subtreeFrom } from "./pgn.mjs";
 import { parseMoveText } from "./notation.mjs";
 import { lookupOpening, openingAlong } from "./openings.mjs";
+import { threatSummary, whyNot } from "./whynot.mjs";
 import {
-  collectPositions, createEvalCache, gradeNodes, nextNeeded, orderEntries,
+  bookDisagreement, collectPositions, createEvalCache, gradeNodes, nextNeeded, orderEntries,
 } from "./grading.mjs";
 import {
   appendMoveToTree,
@@ -28,6 +29,7 @@ import {
   investigationSnapshot,
   investigationToPgn,
   mergeTree,
+  nullMoveFen,
   movePiece,
   pathToNode,
   placementToGrid,
@@ -148,6 +150,8 @@ function applyOrientation(attempt = 0) {
 }
 
 function update() {
+  revealCurrent();
+  if (whyPreview && game?.fen() !== whyPreview.fen) { whyPreview = null; whyJob += 1; if ($("whynot-result")) $("whynot-result").hidden = true; }
   syncEngine();
   if (board && game) {
     board.disableMoveInput();
@@ -168,6 +172,7 @@ function update() {
   renderMarksList();
   renderNagBar();
   renderOpening();
+  void updateThreat();
   updateBadges();
   if (!$("import").hidden) refreshImport();
   updateNavigation();
@@ -267,10 +272,22 @@ function renderLines() {
       out.append(row);
     }
     row.firstChild.textContent = formatScore(result);
+    let draw = row.querySelector(".pv-draw");
+    if (!draw) {
+      draw = document.createElement("button");
+      draw.type = "button";
+      draw.className = "pv-draw";
+      draw.textContent = "↗";
+      draw.title = "Draw this line's first moves as my arrows";
+      draw.setAttribute("aria-label", `Draw engine line ${rank} as my arrows`);
+      row.append(draw);
+    }
+    draw.onclick = () => drawLineAsMarks(fen, result);
     const signature = result.line.join(" ");
     if (row.dataset.line === signature) continue;
     row.dataset.line = signature;
     [...row.querySelectorAll(".pv-num, .pv-move")].forEach(node => node.remove());
+    const drawButton = row.querySelector(".pv-draw");
     const parts = fen.split(" ");
     let color = parts[1];
     let number = Number(parts[5]) || 1;
@@ -279,7 +296,8 @@ function renderLines() {
         const label = document.createElement("span");
         label.className = "pv-num";
         label.textContent = color === "w" ? `${number}.` : `${number}…`;
-        row.append(label);
+        const db = row.querySelector(".pv-draw");
+        if (db) row.insertBefore(label, db); else row.append(label);
       }
       const move = document.createElement("button");
       move.type = "button";
@@ -287,11 +305,35 @@ function renderLines() {
       move.textContent = san;
       move.title = "Play this line up to here";
       move.addEventListener("click", () => playEngineLine(fen, result.line, index + 1));
-      row.append(move);
+      if (drawButton) row.insertBefore(move, drawButton); else row.append(move);
       if (color === "b") number += 1;
       color = color === "w" ? "b" : "w";
     });
   }
+}
+
+// An engine line's first moves as the user's own arrows on this position:
+// the side to move's moves green, the replies red; the score goes into the first arrow's note.
+const LINE_ARROWS = 3;
+function drawLineAsMarks(fen, result) {
+  const node = getNode(currentNodeId);
+  if (!node || !game || game.fen() !== fen) return;
+  const probe = new Chess(fen);
+  let marks = node.marks || { arrows: [], squares: [] };
+  let added = 0;
+  result.line.slice(0, LINE_ARROWS).forEach((san, i) => {
+    let move;
+    try { move = probe.move(san); } catch { return; }
+    if (!move || marks.arrows.some(a => a.from === move.from && a.to === move.to)) return;
+    marks = toggleArrow(marks, move.from, move.to, i % 2 === 0 ? "G" : "R");
+    if (i === 0) marks = setMarkNote(marks, move.from + move.to, `engine ${formatScore(result)}: ${result.line.slice(0, LINE_ARROWS).join(" ")}`);
+    added += 1;
+  });
+  if (!added) { status("Those arrows are already drawn."); return; }
+  node.marks = marks;
+  if (!marksOn) setMarksOn(true);
+  afterMarksChanged();
+  status(`Drew ${added} arrow${added === 1 ? "" : "s"} from the engine line as your marks. Save to keep them.`);
 }
 
 function playEngineLine(fen, sans, count) {
@@ -347,6 +389,54 @@ function drawArrows() {
   if (!layer) return;
   layer.replaceChildren();
   drawMarks();
+  const t = currentThreat();
+  const threat = t?.result;
+  if (threat?.bestUci) {
+    const from = squareCenter(threat.bestUci.slice(0, 2));
+    const to = squareCenter(threat.bestUci.slice(2, 4));
+    if (from && to) {
+      const minor = !t.summary.serious;
+      layer.append(svgEl("polygon", {
+        points: arrowPolygon(from.x, from.y, to.x, to.y, 0.2 * from.size, from.size),
+        ...engineArrowStyle(minor ? "#9a9a9a" : THREAT_COLOR, 0.5, "outline"),
+        "stroke-width": minor ? "1.6" : "2.4",
+        opacity: minor ? "0.55" : "1",
+        class: `threat-arrow${minor ? " minor" : ""}`,
+      }));
+    }
+  }
+  if (whyPreview && game && whyPreview.fen === game.fen()) {
+    const probe = new Chess(whyPreview.fen);
+    const first = probe.move(whyPreview.san);
+    // three steps at most: the candidate (blue), the opponent's reply (red), the mover's next move (grey);
+    // the whole line is in the sentence
+    const steps = [{ from: first.from, to: first.to, color: "#1f6fd1" }, ...(whyPreview.result?.refutation || []).slice(0, 1).map(m => ({ ...m, color: THREAT_COLOR }))];   // your move, the reply; the rest is in the sentence
+    const better = whyPreview.result?.bestUci;
+    if (better && !["Top"].includes(whyPreview.result.verdict) && better.slice(0, 4) !== first.from + first.to) {
+      const a = squareCenter(better.slice(0, 2));
+      const b = squareCenter(better.slice(2, 4));
+      if (a && b) layer.append(svgEl("polygon", { points: arrowPolygon(a.x, a.y, b.x, b.y, 0.17 * a.size, a.size), ...engineArrowStyle("#1f8a4c", 0.5, "outline"), "stroke-width": "2", class: "whynot-better" }));
+    }
+    steps.forEach((step, i) => {
+      const a = squareCenter(step.from);
+      const b = squareCenter(step.to);
+      if (!a || !b) return;
+      layer.append(svgEl("polygon", {
+        points: arrowPolygon(a.x, a.y, b.x, b.y, 0.17 * a.size, a.size),
+        ...engineArrowStyle(step.color, 0.5, "outline"),
+        "stroke-width": "2.2",
+        class: "whynot-arrow",
+        opacity: String(Math.max(0.45, 1 - i * 0.15)),
+      }));
+      const badge = svgEl("g", { class: "whynot-step" });
+      badge.append(
+        svgEl("circle", { cx: b.x, cy: b.y, r: a.size * 0.16, fill: "#fff", stroke: step.color, "stroke-width": 1.8 }),
+        svgEl("text", { x: b.x, y: b.y + a.size * 0.06, "text-anchor": "middle", "font-size": a.size * 0.18, "font-weight": 700, fill: step.color }),
+      );
+      badge.lastChild.textContent = String(i + 1);
+      layer.append(badge);
+    });
+  }
   if (!arrowsOn || !liveOn || !game || !lastLines || lastLines.fen !== game.fen() || lastLines.depth < 8) return;
   const specs = arrowSpecs(lastLines.lines, game.turn()).sort((a, b) => a.weight - b.weight);
   for (const spec of specs) {
@@ -358,6 +448,166 @@ function drawArrows() {
       ...engineArrowStyle(spec.color, spec.opacity, engineStyle),
     }));
   }
+}
+
+// ---- Threat view: what the opponent would play if the side to move passed ----
+const THREAT_DEPTH = 14;
+const THREAT_COLOR = "#c0392b";
+let threatOn = false;            // off by default, every session
+const threatCurrent = new Map();  // FEN -> engine result for the position as it is
+let threatEngine = null;
+const threatResults = new Map();   // null-move FEN -> engine result
+
+function threatFor(fen) { return threatResults.get(nullMoveFen(fen) || ""); }
+
+function setThreatButton() {
+  $("threat").setAttribute("aria-pressed", String(threatOn));
+  $("threat").textContent = threatOn ? "Hide threat" : "Show threat";
+}
+
+function currentThreat() {
+  if (!threatOn || !game || $("play").hidden) return null;
+  const nullFen = nullMoveFen(game.fen());
+  if (!nullFen) return { inCheck: true };
+  const result = threatResults.get(nullFen);
+  const current = threatCurrent.get(game.fen());
+  if (!result || !current) return { pending: true };
+  return { nullFen, result, summary: threatSummary(game.fen(), nullFen, current, result) };
+}
+
+function describeThreat() {
+  const info = $("threat-info");
+  const caption = $("threat-caption");
+  const setText = (text, minor = false) => {
+    info.textContent = text;
+    caption.hidden = !text;
+    caption.classList.toggle("minor", minor);
+    $("threat-caption-text").textContent = text ? `${minor ? "" : "⚠ "}${text}` : "";
+  };
+  const t = currentThreat();
+  if (!t) { setText(""); return; }
+  if (t.inCheck) { setText(`${game.turn() === "w" ? "White" : "Black"} is in check, so there is no threat to show.`, true); return; }
+  if (t.pending) { setText("Looking for the threat…", true); return; }
+  setText(t.summary.text, !t.summary.serious);
+}
+
+async function updateThreat() {
+  describeThreat();
+  if (!threatOn || !game || $("play").hidden) return;
+  const fen = game.fen();
+  const nullFen = nullMoveFen(fen);
+  if (!nullFen || (threatResults.has(nullFen) && threatCurrent.has(fen))) { describeThreat(); drawArrows(); return; }
+  try {
+    threatEngine ??= createDepthEngine({});
+    threatEngine.cancel();
+    if (!threatResults.has(nullFen)) threatResults.set(nullFen, await threatEngine.evaluate(nullFen, THREAT_DEPTH));
+    if (!threatCurrent.has(fen)) threatCurrent.set(fen, await threatEngine.evaluate(fen, THREAT_DEPTH));
+    for (const map of [threatResults, threatCurrent]) if (map.size > 300) map.delete(map.keys().next().value);
+    if (game && game.fen() === fen) { describeThreat(); drawArrows(); }
+  } catch (error) {
+    if (!/cancel/i.test(error?.message || "")) $("threat-info").textContent = `Threat view unavailable: ${error.message || error}`;
+  }
+}
+
+function toggleThreat() {
+  threatOn = !threatOn;
+  setThreatButton();
+  if (!threatOn) threatEngine?.cancel();
+  void updateThreat();
+  drawArrows();
+}
+
+// ---- "Why not?": test a move without playing it ----
+const WHY_DEPTH = 15;
+let whyMode = false;
+let whyEngine = null;
+let whyPreview = null;     // { fen, san, result }
+let whyJob = 0;
+
+function setWhyButton() {
+  $("whynot").setAttribute("aria-pressed", String(whyMode));
+  $("whynot").textContent = whyMode ? "Testing… make a move" : "Test a move";
+  $("whynot-hint").hidden = !whyMode;
+  $("board").classList.toggle("testing", whyMode);
+  if (whyMode) status("Make the move you want to test on the board. It won't be played. (Esc cancels.)");
+}
+
+function toggleWhy() {
+  whyMode = !whyMode;
+  setWhyButton();
+  if (!whyMode) clearWhy();
+  update();
+}
+
+function clearWhy() {
+  whyPreview = null;
+  whyJob += 1;
+  $("whynot-result").hidden = true;
+  drawArrows();
+}
+
+async function evaluateDeep(fen) {
+  const cached = evalCache.get(fen);
+  if (cached && (cached.searched ?? 0) >= WHY_DEPTH && cached.line) return cached;
+  whyEngine ??= createDepthEngine({});
+  const result = await whyEngine.evaluate(fen, WHY_DEPTH);
+  evalCache.set(fen, result);
+  return result;
+}
+
+async function askWhyNot(from, to) {
+  const fen = game.fen();
+  const probe = new Chess(fen);
+  let move;
+  try { move = probe.move({ from, to, promotion: "q" }); } catch { return; }
+  if (!move) return;
+  const job = ++whyJob;
+  whyMode = false;            // one move per test: the board goes back to normal
+  setWhyButton();
+  update();
+  whyPreview = { fen, san: move.san, result: null };
+  $("whynot-result").hidden = false;
+  $("whynot-result").classList.remove("fine");
+  $("whynot-text").textContent = `Testing ${move.san}…`;
+  try {
+    const before = await evaluateDeep(fen);
+    const after = await evaluateDeep(probe.fen());
+    if (job !== whyJob || game?.fen() !== fen) return;
+    const result = whyNot(fen, move.san, before, after);
+    whyPreview = { fen, san: move.san, result };
+    $("whynot-text").textContent = result.sentence;
+    $("whynot-result").classList.toggle("fine", ["Top", "Strong", "Good"].includes(result.verdict));
+    drawArrows();
+  } catch (error) {
+    if (!/cancel/i.test(error?.message || "")) $("whynot-text").textContent = `Could not test the move: ${error.message || error}`;
+  }
+}
+
+function playWhy() {
+  if (!whyPreview || game?.fen() !== whyPreview.fen) return;
+  const { san } = whyPreview;
+  clearWhy();
+  try { game.move(san); } catch { return; }
+  currentNodeId = appendMoveToTree(tree, currentNodeId, san);
+  rebuildIndex();
+  update();
+}
+
+function keepWhy() {
+  const result = whyPreview?.result;
+  if (!result || game?.fen() !== whyPreview.fen) return;
+  const node = getNode(currentNodeId);
+  const probe = new Chess(whyPreview.fen);
+  const first = probe.move(whyPreview.san);
+  let marks = toggleArrow(node.marks || { arrows: [], squares: [] }, first.from, first.to, "B");
+  marks = setMarkNote(marks, first.from + first.to, result.sentence);
+  result.refutation.slice(0, 2).forEach(({ from, to }) => {
+    if (!marks.arrows.some(a => a.from === from && a.to === to)) marks = toggleArrow(marks, from, to, "R");
+  });
+  node.marks = marks;
+  if (!marksOn) setMarksOn(true);
+  afterMarksChanged();
+  status("The candidate (blue) and its refutation (red) are now your marks. Save to keep them.");
 }
 
 function appendUserArrow(layer, from, to, color, opacity = 0.92) {
@@ -417,6 +667,9 @@ function glyphText(node) {
 
 function renderNagBar() {
   const node = getNode(currentNodeId);
+  const pos = (node?.nags || []).find(n => POSITION_NAGS.includes(n));
+  $("nag-more").textContent = `${pos ? NAG_TO_GLYPH[pos] : "±"} ▾`;
+  $("nag-more").disabled = !node?.san;
   for (const button of document.querySelectorAll("button.nag")) {
     button.disabled = !node?.san;
     button.setAttribute("aria-pressed", String(!!node?.nags?.includes(Number(button.dataset.nag))));
@@ -426,6 +679,7 @@ function renderNagBar() {
 function toggleNag(nag) {
   const node = getNode(currentNodeId);
   if (!node?.san) return;
+  queueMicrotask(renderMoveChip);
   const group = MOVE_NAGS.includes(nag) ? MOVE_NAGS : POSITION_NAGS;
   const had = node.nags?.includes(nag);
   const rest = (node.nags || []).filter(n => !group.includes(n));
@@ -678,6 +932,10 @@ function toggleLive() {
 }
 
 function clearEngine() {
+  threatEngine?.dispose();
+  threatEngine = null;
+  whyEngine?.dispose();
+  whyEngine = null;
   engine?.dispose();
   grader?.dispose();
   engine = null;
@@ -719,6 +977,13 @@ function renderGradeSummary() {
   el.textContent = grade.verdict === "Top"
     ? `${node.san}: Top move (depth ${grade.depth})`
     : `${node.san}: ${grade.verdict} — ${grade.loss >= 100000 ? "decisive" : `${grade.loss} cp`} lost · top choice ${grade.bestSan || "—"}`;
+  const conflict = bookDisagreement(node.nags, grade);
+  if (conflict) {
+    const note = document.createElement("span");
+    note.className = "book-note";
+    note.textContent = `⚑ Book vs engine: ${conflict.text}`;
+    el.append(note);
+  }
 }
 
 async function gradingLoop() {
@@ -773,9 +1038,35 @@ function loadComment() {
   const area = $("comment");
   const node = getNode(currentNodeId);
   if (area && node && area.value !== node.comment) area.value = node.comment;
-  $("comment-label").textContent = node?.san
-    ? `Comment on ${node.san} (selected move)`
-    : "Comment on starting position";
+  renderMoveChip();
+}
+
+// The selected move as it looks in the notation (number, side, move, symbols), shown above the comment.
+function renderMoveChip() {
+  const label = $("comment-label");
+  const node = getNode(currentNodeId);
+  label.replaceChildren();
+  if (!node?.san) { label.textContent = "Comment on the starting position"; return; }
+  const before = replayLine(startFen, pathToNode(tree, currentNodeId).slice(0, -1));
+  const white = before.turn() === "w";
+  const chip = document.createElement("span");
+  chip.className = `move-chip ${white ? "side-w" : "side-b"}`;
+  chip.title = `${white ? "White" : "Black"}'s move ${before.moveNumber()}`;
+  const num = document.createElement("span");
+  num.className = "num";
+  num.textContent = white ? `${before.moveNumber()}.` : `${before.moveNumber()}…`;
+  const san = document.createElement("span");
+  san.className = "san";
+  san.textContent = node.san;
+  chip.append(num, san);
+  const glyphs = glyphText(node);
+  if (glyphs) {
+    const g = document.createElement("span");
+    g.className = "glyph";
+    g.textContent = glyphs;
+    chip.append(g);
+  }
+  label.append(document.createTextNode("Comment on "), chip);
 }
 
 function lineEndId() {
@@ -866,13 +1157,15 @@ function renderMoves() {
       const moveId = node.id;
       move.type = "button";
       move.className = "notation-move";
-      move.textContent = node.san + glyphText(node) + (node.comment ? " ·" : "") + (node.marks ? " ↗" : "");
+      const conflict = bookDisagreement(node.nags, grades.get(node.id));
+      move.textContent = node.san + glyphText(node) + (conflict ? " ⚑" : "") + (node.comment ? " ·" : "") + (node.marks ? " ↗" : "");
+      if (conflict) move.classList.add("book-conflict");
       const grade = grades.get(node.id);
       const gradeText = grade
         ? `${grade.verdict}${grade.verdict === "Top" ? "" : ` (${grade.loss >= 100000 ? "decisive" : `${grade.loss}cp`}) — top choice ${grade.bestSan || "—"}`}`
         : "";
       if (grade) move.classList.add("graded", `grade-${grade.verdict.toLowerCase()}`);
-      move.title = [gradeText, (node.nags || []).map(n => NAG_NAMES[n]).filter(Boolean).join(", "), node.comment].filter(Boolean).join("\n");
+      move.title = [gradeText, (node.nags || []).map(n => NAG_NAMES[n]).filter(Boolean).join(", "), conflict ? `⚑ ${conflict.text}` : "", node.comment].filter(Boolean).join("\n");
       move.setAttribute("aria-label", `${color === "w" ? "White" : "Black"} ${node.san}, move ${number}${grade ? `, ${grade.verdict}` : ""}${node.comment ? ", commented" : ""}${node.marks ? ", with board marks" : ""}`);
       move.setAttribute("aria-current", String(currentNodeId === moveId));
       move.addEventListener("click", () => goToNode(moveId));
@@ -886,8 +1179,9 @@ function renderMoves() {
         const variation = document.createElement("div");
         variation.className = "variation";
         variation.dataset.branch = alternative.id;
+        variation.dataset.depth = String(depth);
         const collapsed = collapsedBranches.has(alternative.id);
-        variation.append(branchHeader(alternative, tag, before, collapsed));
+        variation.append(branchHeader(alternative, tag, before, collapsed, prefix));
         host.append(variation);
         if (!collapsed) renderSequence(alternative, before, variation, tag, depth + 1);
       }
@@ -896,13 +1190,20 @@ function renderMoves() {
     }
   };
   renderSequence(tree.children[0], new Chess(startFen), moves);
-  // keep the selected move visible: expand a collapsed branch that contains it
-  if (!moves.querySelector(".notation-move[aria-current='true']") && currentNodeId !== "root") {
-    let id = currentNodeId;
-    let opened = false;
-    while (id && id !== "root") { if (collapsedBranches.delete(id)) opened = true; id = nodesById.get(id)?.parentId; }
-    if (opened) renderMoves();
-  }
+}
+
+// When the selected move changes (navigation, a new move), open any collapsed branch that hides it.
+// Collapsing a branch that contains the selected move is allowed: its header says so.
+let lastRevealed = null;
+function revealCurrent() {
+  if (currentNodeId === lastRevealed) return;
+  lastRevealed = currentNodeId;
+  for (let id = currentNodeId; id && id !== "root"; id = nodesById.get(id)?.parentId) collapsedBranches.delete(id);
+}
+
+function containsCurrent(node) {
+  for (let id = currentNodeId; id && id !== "root"; id = nodesById.get(id)?.parentId) if (id === node.id) return true;
+  return false;
 }
 
 // ---- Opening names (Lichess chess-openings, CC0), looked up by position ----
@@ -975,48 +1276,59 @@ function moveLabelIn(game, san) {
 
 function countBranchMoves(node) { return 1 + countDescendants(node); }
 
-function branchHeader(node, tag, gameBefore, collapsed) {
+function branchHeader(node, tag, gameBefore, collapsed, parentTag = "") {
   const header = document.createElement("div");
   header.className = "branch-head";
   header.dataset.node = node.id;
+  const moves = countBranchMoves(node);
+  // the whole tag area collapses and expands (a large target), as in file trees
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "branch-toggle";
-  toggle.textContent = collapsed ? "▸" : "▾";
   toggle.setAttribute("aria-expanded", String(!collapsed));
   toggle.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} branch ${tag}`);
+  toggle.title = collapsed ? "Expand this branch" : "Collapse this branch";
+  const chev = document.createElement("span");
+  chev.className = "chev";
+  chev.textContent = collapsed ? "▸" : "▾";
+  toggle.append(chev, document.createTextNode(`${tag})`));
+  if (parentTag) {
+    const within = document.createElement("span");
+    within.className = "branch-within";
+    within.textContent = `in ${parentTag}`;
+    toggle.append(within);
+  }
   toggle.addEventListener("click", () => toggleBranch(node.id));
   const title = document.createElement("button");
   title.type = "button";
   title.className = "branch-title";
   title.title = "Go to this branch";
-  const auto = node.label ? "" : autoBranchName(node, gameBefore);
-  title.textContent = `${tag}) ${moveLabelIn(gameBefore, node.san)}${node.label ? ` · ${node.label}` : ""}`;
-  if (auto) {
-    const span = document.createElement("span");
-    span.className = "auto-name";
-    span.textContent = ` · ${auto}`;
-    span.title = "Opening name found automatically; name the branch to replace it";
-    title.append(span);
-  }
-  if (collapsed) title.append(document.createTextNode(` (${countBranchMoves(node)} move${countBranchMoves(node) === 1 ? "" : "s"})`));
+  const holdsCurrent = collapsed && containsCurrent(node);
+  title.textContent = `${moveLabelIn(gameBefore, node.san)}${collapsed ? ` · ${moves} move${moves === 1 ? "" : "s"} hidden${holdsCurrent ? " · selected move inside" : ""}` : ""}`;
+  if (holdsCurrent) header.classList.add("has-current");
   title.addEventListener("click", () => goToNode(node.id));
-  const actions = document.createElement("span");
-  actions.className = "branch-actions";
-  const action = (text, label, fn) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "branch-action";
-    b.textContent = text;
-    b.title = label;
-    b.setAttribute("aria-label", `${label} (${tag})`);
-    b.addEventListener("click", fn);
-    actions.append(b);
-  };
-  action("✎", "Name this branch", () => renameBranch(node.id, header));
-  action("▲", "Promote this branch", () => promoteBranch(node.id));
-  action("🗑", "Delete this branch", () => deleteMoves(node.id, true));
-  header.append(toggle, title, actions);
+  const menu = document.createElement("button");
+  menu.type = "button";
+  menu.className = "branch-menu";
+  menu.textContent = "⋯";
+  menu.title = "Branch actions: name, promote, collapse, delete";
+  menu.setAttribute("aria-label", `Actions for branch ${tag}`);
+  menu.setAttribute("aria-haspopup", "menu");
+  menu.addEventListener("click", event => {
+    event.stopPropagation();   // otherwise the same click reaches "click elsewhere closes the menu"
+    const box = menu.getBoundingClientRect();
+    openBranchMenu({ preventDefault() {}, clientX: box.left, clientY: box.bottom + 2 }, node.id);
+  });
+  header.append(toggle, title, menu);
+  // the full name on its own line: never cut off
+  const auto = node.label ? "" : autoBranchName(node, gameBefore);
+  if (node.label || auto) {
+    const name = document.createElement("div");
+    name.className = `branch-name-line${node.label ? "" : " auto"}`;
+    name.textContent = node.label || auto;
+    if (!node.label) name.title = "Opening name found automatically; name the branch to replace it";
+    header.append(name);
+  }
   header.addEventListener("contextmenu", event => openBranchMenu(event, node.id));
   return header;
 }
@@ -1029,7 +1341,7 @@ function toggleBranch(id) {
 function renameBranch(id, header) {
   const node = getNode(id);
   if (!node) return;
-  const title = header?.querySelector(".branch-title");
+  const title = header?.querySelector(".branch-name-line") || header?.querySelector(".branch-title");
   if (!title) return;
   const input = document.createElement("input");
   input.className = "branch-name";
@@ -1105,6 +1417,21 @@ function openBranchMenu(event, id) {
     menu.append(b);
   };
   item(`Go to ${node.san}`, () => goToNode(id));
+  // symbols for this move, as a compact grid
+  const grid = document.createElement("div");
+  grid.className = "menu-glyphs";
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", `Symbols for ${node.san}`);
+  for (const nag of [...MOVE_NAGS, ...POSITION_NAGS]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = NAG_TO_GLYPH[nag];
+    b.title = NAG_NAMES[nag];
+    b.setAttribute("aria-pressed", String(!!node.nags?.includes(nag)));
+    b.addEventListener("click", () => { closeMenu(); if (currentNodeId !== id) goToNode(id); toggleNag(nag); });
+    grid.append(b);
+  }
+  menu.append(grid);
   if (start) {
     const head = getNode(start);
     item(`Name branch (${head.san})…`, () => {
@@ -1134,6 +1461,7 @@ function onInput(event) {
     return !!game.moves({ square: event.squareFrom, verbose: true }).length;
   }
   if (event.type !== INPUT_EVENT_TYPE.validateMoveInput) return;
+  if (whyMode) { void askWhyNot(event.squareFrom, event.squareTo); return false; }   // test, don't play
   try {
     const result = play(game, event.squareFrom, event.squareTo);
     currentNodeId = appendMoveToTree(tree, currentNodeId, result.move.san);
@@ -1240,16 +1568,25 @@ function setEditTool(tool) {
   $("board").classList.toggle("erasing", editTool === "erase");
 }
 
+// The Start button says what is still missing instead of just being grey.
+function setStartState(problem) {
+  const start = $("start");
+  const needSide = !problem && !turn;
+  start.disabled = !!problem || !turn;
+  start.textContent = problem ? "Fix the position first" : !turn ? "Choose who moves ←" : "Start playing";
+  $("side-choice").classList.toggle("needed", needSide);
+}
+
 // Live feedback while editing: say what is wrong instead of failing at Start.
 function checkSetup() {
   const parts = $("fen").value.trim().split(/\s+/);
   try {
     const fen = parts.length === 6 ? $("fen").value.trim() : candidateFen(parts[0], turn || "w", castlingFromBoxes());
     validatedGame(fen);
-    $("start").disabled = !turn;
-    status(turn ? "Review the position, then start playing." : "Check the pieces, then choose the side to move.");
+    setStartState(null);
+    status(turn ? "Review the position, then start playing." : "Check the pieces, then choose who moves (bottom).");
   } catch (error) {
-    $("start").disabled = true;
+    setStartState(error);
     status(`Not a legal position yet: ${String(error.message || error).replace(/^Invalid FEN:?\s*/i, "")}`, true);
   }
 }
@@ -1323,7 +1660,7 @@ function setTurn(side) {
     applyMoveNumber();
   }
   syncEnPassant();
-  $("start").disabled = false;
+  setStartState(null);
   try {
     game = validatedGame($("fen").value);
     update();
@@ -1349,7 +1686,7 @@ function setup(placement, page, reliable) {
   turn = null;
   $("white").setAttribute("aria-pressed", "false");
   $("black").setAttribute("aria-pressed", "false");
-  $("start").disabled = true;
+  setStartState(placement ? null : new Error("no position"));
   if (!placement) {
     status("No board found. Enter a FEN manually or adjust the annotation rectangle.", true);
     return;
@@ -1358,7 +1695,7 @@ function setup(placement, page, reliable) {
     game = new Chess(candidateFen(placement, "w"));
     update();
   } catch (error) { status(`Correct the position: ${error.message}`, true); }
-  status(reliable ? "Confirm the pieces and choose the side to move." : "Low-confidence read. Check the pieces carefully before playing.", !reliable);
+  status(reliable ? "Confirm the pieces, then choose who moves at the bottom." : "Low-confidence read. Check the pieces carefully before playing.", !reliable);
 }
 
 function restoreInvestigation(payload) {
@@ -1376,7 +1713,7 @@ function restoreInvestigation(payload) {
   $("move-number").value = startFen.split(/\s+/)[5] || "1";
   $("white").setAttribute("aria-pressed", String(turn === "w"));
   $("black").setAttribute("aria-pressed", String(turn === "b"));
-  $("start").disabled = false;
+  setStartState(null);
   game = replayLine(startFen, pathToNode(tree, currentNodeId));
   $("setup").hidden = true;
   $("play").hidden = false;
@@ -1405,6 +1742,7 @@ function requestSave() {
       tree: structuredClone(tree),
       currentNodeId,
       page: currentContext.page || "?",
+      opening: mainLineOpening(),
       pgn: investigationToPgn({
         startFen, tree, annotationKey: currentContext.key, attachmentKey: currentContext.attachmentKey,
         page: currentContext.page, annotationComment: currentContext.annotationComment,
@@ -1455,7 +1793,7 @@ async function open(payload) {
   }
   if (payload?.free && !payload.dataURI) {
     setup("", labelFor(payload), false);
-    status("Type or paste a FEN (or just the piece placement), choose the side to move, then start playing.");
+    status("Type or paste a FEN (or just the piece placement), then choose who moves at the bottom.");
     return true;
   }
   try {
@@ -1694,6 +2032,14 @@ $("marks-clear").addEventListener("click", () => {
   afterMarksChanged();
   status("Marks on this position cleared. Save to keep the change.");
 });
+setThreatButton();
+$("threat").addEventListener("click", toggleThreat);
+$("threat-off").addEventListener("click", () => { if (threatOn) toggleThreat(); });
+setWhyButton();
+$("whynot").addEventListener("click", toggleWhy);
+$("whynot-play").addEventListener("click", playWhy);
+$("whynot-keep").addEventListener("click", keepWhy);
+$("whynot-clear").addEventListener("click", clearWhy);
 $("engine-style").value = engineStyle;
 $("engine-style").addEventListener("change", () => {
   engineStyle = $("engine-style").value === "filled" ? "filled" : "outline";
@@ -1706,9 +2052,26 @@ document.addEventListener("keydown", event => {
   const index = ["1", "2", "3", "4"].indexOf(event.key);
   if (index >= 0) setMarkColor(MARK_COLORS[index]);
   else if (event.key === "d") setDrawMode(!drawMode);
+  else if (event.key === "t") toggleThreat();
+  else if (event.key === "!") toggleNag(1);
+  else if (event.key === "?") toggleNag(2);
+  else if (event.key === "w") toggleWhy();
+  else if (event.key === "Escape" && whyMode) toggleWhy();
 });
 
-for (const button of document.querySelectorAll("button.nag")) button.addEventListener("click", () => toggleNag(Number(button.dataset.nag)));
+for (const button of document.querySelectorAll("button.nag")) button.addEventListener("click", () => {
+  toggleNag(Number(button.dataset.nag));
+  if (button.closest("#nag-pos")) { $("nag-pos").hidden = true; $("nag-more").setAttribute("aria-expanded", "false"); }
+});
+$("nag-more").addEventListener("click", event => {
+  event.stopPropagation();
+  const open = $("nag-pos").hidden;
+  $("nag-pos").hidden = !open;
+  $("nag-more").setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", event => {
+  if (!event.target.closest?.("#nag-pos, #nag-more")) { $("nag-pos").hidden = true; $("nag-more").setAttribute("aria-expanded", "false"); }
+});
 $("import-info").dataset.idle = $("import-info").textContent;
 $("import-open").addEventListener("click", () => { $("import").hidden = false; $("import-text").focus(); refreshImport(); });
 $("import-close").addEventListener("click", () => { $("import").hidden = true; });

@@ -200,6 +200,7 @@ export function createDepthEngine({ workerFactory = url => new Worker(url), onEr
         job.resolve({
           fen: job.fen, depth: best.depth, searched: job.depth, cp: scoreToCp(best),
           mate: best.mate, bestUci: move, bestSan,
+          line: best.line || [],   // principal variation in SAN (used by the "why not?" preview)
         });
       }
       pump();

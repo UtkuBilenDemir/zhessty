@@ -404,6 +404,7 @@ var Zhessty = {
         free: !!data.free, parentID,
         label: data.free ? (data.sourceLabel || data.page || "image") : `PDF page ${data.page || "?"}`,
         savedAt: data.savedAt || "", attachmentID: attachment?.id || null,
+        opening: data.opening ? `${data.opening.eco} ${data.opening.name}` : "",
         annotationKey: data.annotationKey, libraryID: note.libraryID,
         data,
       });
@@ -727,6 +728,11 @@ var Zhessty = {
           pgn: payload.pgn,
           savedAt,
         };
+        // the main line's opening (from the panel's opening list), shown in the workspace
+        const opening = payload.opening;
+        if (opening && typeof opening.eco === "string" && typeof opening.name === "string") {
+          data.opening = { eco: opening.eco.slice(0, 3), name: opening.name.slice(0, 120) };
+        }
         if (!note) {
           note = new Zotero.Item("note");
           note.libraryID = libraryID;

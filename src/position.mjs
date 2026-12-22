@@ -491,3 +491,18 @@ export function branchStart(tree, nodeId) {
   for (let k = path.length - 1; k >= 0; k--) if (path[k].i > 0) return path[k].child.id;
   return null;
 }
+
+/** The position with the other side to move ("what if I passed?"), or null when the side to move is in check. */
+export function nullMoveFen(fen) {
+  const game = new Chess(fen);
+  if (game.inCheck()) return null;
+  const parts = game.fen().split(" ");
+  const wasWhite = parts[1] === "w";
+  parts[1] = wasWhite ? "b" : "w";
+  parts[3] = "-";
+  parts[4] = String(Number(parts[4]) + 1);
+  if (!wasWhite) parts[5] = String(Number(parts[5]) + 1);
+  const result = parts.join(" ");
+  try { new Chess(result); } catch { return null; }   // e.g. the side now to move could capture the king
+  return result;
+}
