@@ -8,6 +8,7 @@ import {
 } from "./marks.mjs";
 import { colorFromModifiers, engineArrowStyle, MARK_FILL, userArrowShape } from "./markview.mjs";
 import { findPosition, gameLabel, NAG_NAMES, NAG_TO_GLYPH, parsePgn, subtreeFrom } from "./pgn.mjs";
+import { parseMoveText } from "./notation.mjs";
 import {
   collectPositions, createEvalCache, gradeNodes, nextNeeded, orderEntries,
 } from "./grading.mjs";
@@ -386,9 +387,37 @@ function toggleNag(nag) {
 // ---- Import PGN: paste or pick a file, choose a game, add it at the selected position ----
 let importGames = [];
 
+const LANGUAGE_NAMES = { en: "English", de: "German", fr: "French", es: "Spanish", it: "Italian", nl: "Dutch", pt: "Portuguese", ru: "Russian", tr: "Turkish", pl: "Polish", sv: "Swedish", cz: "Czech" };
+
+// Book notation: parse it from the selected position, or from an earlier position on the
+// current line if that is where the text begins (e.g. the same passage selected again).
+function readNotation(text) {
+  if (!startFen || !text.trim()) return null;
+  const ids = [currentNodeId];
+  for (let id = nodesById.get(currentNodeId)?.parentId; id; id = nodesById.get(id)?.parentId) ids.push(id);
+  let best = null;
+  for (const id of ids) {
+    const parsed = parseMoveText(text, replayLine(startFen, pathToNode(tree, id)).fen());
+    if (parsed.moves && (!best || parsed.moves > best.parsed.moves)) best = { id, parsed };
+  }
+  return best;
+}
+
+function notationPlan(text) {
+  const best = readNotation(text);
+  if (!best) return null;
+  const { id, parsed } = best;
+  const from = id === currentNodeId ? "from the selected position" : `from ${getNode(id)?.san ? `the position after ${getNode(id).san}` : "the start"}`;
+  return {
+    game: { errors: [] }, source: parsed.tree, targetId: id, notation: true,
+    where: `${from} (book notation${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} piece letters` : ""})`,
+  };
+}
+
 function importPlan() {
   const game = importGames[Number($("import-game").value) || 0];
-  if (!game || !startFen) return null;
+  if (!startFen) return null;
+  if (!game) return notationPlan($("import-text").value);
   const here = replayLine(startFen, pathToNode(tree, currentNodeId)).fen();
   const at = findPosition(game, here)[0];
   if (at) return { game, source: subtreeFrom(at.node), targetId: currentNodeId, where: at.path.length ? `after ${lastMoveLabel(at.fen, at.path.at(-1))}` : "from its start" };
@@ -396,7 +425,7 @@ function importPlan() {
     const atStart = findPosition(game, startFen)[0];
     if (atStart) return { game, source: subtreeFrom(atStart.node), targetId: "root", where: "at the study's starting position" };
   }
-  return { game, source: null };
+  return notationPlan($("import-text").value) || { game, source: null };
 }
 
 // "3. Bb5" or "3... Nc6": the move that led to `fen`.
@@ -410,8 +439,8 @@ function refreshImport() {
   const apply = $("import-apply");
   apply.disabled = true;
   info.classList.remove("error");
-  if (!importGames.length) { info.textContent = $("import-text").value.trim() ? "No games found in this text." : info.dataset.idle; return; }
   const plan = importPlan();
+  if (!plan) { info.textContent = $("import-text").value.trim() ? "No moves found that fit the selected position." : info.dataset.idle; return; }
   const errors = plan.game.errors.length ? ` Note: ${plan.game.errors[0]}` : "";
   if (!plan.source) {
     info.classList.add("error");
@@ -420,7 +449,9 @@ function refreshImport() {
   }
   const probe = structuredClone(tree);
   const added = mergeTree(probe, plan.targetId, plan.source);
-  info.textContent = added
+  info.textContent = added && plan.notation
+    ? `${added} move${added === 1 ? "" : "s"} read ${plan.where} will be added.`
+    : added
     ? `The game reaches this position ${plan.where}. ${added} move${added === 1 ? "" : "s"} will be added, with comments, symbols and arrows.${errors}`
     : `Everything in this game from here is already in your study.${errors}`;
   apply.disabled = !added;
@@ -1118,6 +1149,7 @@ window.addEventListener("message", event => {
   if (!panelToken || event.data?.source !== "zhessty-plugin" || event.data.token !== panelToken) return;
   if (event.data.action === "saved") { handleSaved(event.data.payload); return; }
   if (event.data.action === "save-error") { handleSaveError(event.data.payload); return; }
+  if (event.data.action === "play-text") { playText(String(event.data.payload?.text || "")); return; }
   if (event.data.action !== "open") return;
   void open(event.data.payload).then(accepted => {
     window.parent.postMessage({ source: "zhessty-panel", token: panelToken, action: "open-result", accepted }, "*");
@@ -1334,5 +1366,30 @@ $("import-file").addEventListener("change", async () => {
 });
 $("import-game").addEventListener("change", refreshImport);
 $("import-apply").addEventListener("click", applyImport);
+
+// Text selected in the book (sent by the reader's selection popup).
+function playText(text) {
+  if (!startFen || $("play").hidden) { status("Start playing the diagram first, then select the book's moves.", true); return; }
+  const best = readNotation(text);
+  if (!best) { status("No moves in the selection fit this line. Select the move first, or include its move number.", true); return; }
+  const { parsed } = best;
+  const added = mergeTree(tree, best.id, parsed.tree);
+  rebuildIndex();
+  // follow the main line of what was read
+  let id = best.id;
+  let node = getNode(id);
+  let source = parsed.tree;
+  while (source.children.length) {
+    source = source.children[0];
+    const next = node.children.find(c => c.san === source.san);
+    if (!next) break;
+    node = next;
+    id = next.id;
+  }
+  currentNodeId = id;
+  game = replayLine(startFen, pathToNode(tree, id));
+  update();
+  status(`Played ${parsed.moves} move${parsed.moves === 1 ? "" : "s"} from the book${added < parsed.moves ? ` (${parsed.moves - added} already in your study)` : ""}${parsed.language !== "en" ? `, ${LANGUAGE_NAMES[parsed.language]} notation` : ""}. Save to keep them.`);
+}
 
 window.parent.postMessage({ source: "zhessty-panel", token: panelToken, action: "ready" }, "*");

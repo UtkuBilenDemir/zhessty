@@ -47,6 +47,22 @@ var Zhessty = {
         onCommand: () => void this.openAnnotation(reader, params.ids[0]),
       });
     });
+    // Selected book text ("12.Nf3 Bb7 13.Qe2 (13.c4!?)") can be played on the open board.
+    this.register("renderTextSelectionPopup", ({ reader, doc, params, append }) => {
+      const panel = this.panels.get(reader);
+      const text = params?.annotation?.text || "";
+      if (!panel?.isConnected || !/[a-h][1-8]/.test(text)) return;
+      const button = doc.createElement("button");
+      button.textContent = "♞ Play in Zhessty";
+      button.title = "Play the selected moves on the Zhessty board, from the selected position";
+      button.style.cssText = "display:block;width:100%;margin:4px 0 0;padding:4px 8px;font:inherit;cursor:pointer";
+      button.addEventListener("click", () => {
+        panel.querySelector("iframe").contentWindow.postMessage({
+          source: "zhessty-plugin", token: panel._zhesstyToken, action: "play-text", payload: { text },
+        }, "*");
+      });
+      append(button);
+    });
     // Remember which image in an EPUB was right-clicked.
     this.register("renderToolbar", ({ reader }) => void this.watchEpub(reader));
     for (const reader of Zotero.Reader._readers || []) void this.watchEpub(reader);
