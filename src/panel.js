@@ -4,6 +4,11 @@ import { createRecognizer, resolveOrientation } from "@scoriiu/fenshot";
 import { createDepthEngine, createLiveEngine, formatScore } from "./engine.mjs";
 import { arrowPolygon, arrowSpecs } from "./arrows.mjs";
 import {
+  isEmptyMarks, MARK_COLOR_NAMES, MARK_COLORS, setMarkNote, toggleArrow, toggleSquare,
+} from "./marks.mjs";
+import { colorFromModifiers, engineArrowStyle, MARK_FILL, userArrowShape } from "./markview.mjs";
+import { findPosition, gameLabel, NAG_NAMES, NAG_TO_GLYPH, parsePgn, subtreeFrom } from "./pgn.mjs";
+import {
   collectPositions, createEvalCache, gradeNodes, nextNeeded, orderEntries,
 } from "./grading.mjs";
 import {
@@ -20,6 +25,7 @@ import {
   createEmptyTree,
   investigationSnapshot,
   investigationToPgn,
+  mergeTree,
   movePiece,
   pathToNode,
   placementToGrid,
@@ -52,6 +58,13 @@ let engineFen = null;
 let liveOn = false;
 let flipped = false;
 let arrowsOn = (() => { try { return window.localStorage.getItem("zhessty-arrows") !== "off"; } catch { return true; } })();
+const stored = (key, fallback) => { try { return window.localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+const remember = (key, value) => { try { window.localStorage.setItem(key, value); } catch { /* optional */ } };
+let marksOn = stored("zhessty-marks", "on") !== "off";
+let markColor = MARK_COLORS.includes(stored("zhessty-mark-color", "G")) ? stored("zhessty-mark-color", "G") : "G";
+let engineStyle = stored("zhessty-engine-style", "outline") === "filled" ? "filled" : "outline";
+let drawMode = false;
+let drag = null;            // { from, color } while the user is drawing a mark
 let lastLines = null;       // { fen, lines, depth } from the live search
 let grades = new Map();     // nodeId -> grade, filled only from real engine evaluations
 let grader = null;
@@ -88,7 +101,7 @@ function update() {
   if (board && game) {
     board.disableMoveInput();
     void board.setPosition(game.fen(), false).then(() => {
-      if (!$("play").hidden && !game.isGameOver()) {
+      if (!$("play").hidden && !game.isGameOver() && !drawMode) {
         if (board.isMoveInputEnabled()) board.disableMoveInput();   // two quick updates must not both enable it
         board.enableMoveInput(onInput, game.turn() === "w" ? COLOR.white : COLOR.black);
       } else if (!$("setup").hidden) {
@@ -101,6 +114,9 @@ function update() {
   refreshGrades();
   if (liveOn) void gradingLoop();
   loadComment();
+  renderMarksList();
+  renderNagBar();
+  if (!$("import").hidden) refreshImport();
   updateNavigation();
   updateSaveState();
   if (!$("play").hidden && game) status(game.isGameOver() ? "Game over" : `${game.turn() === "w" ? "White" : "Black"} to move`);
@@ -240,42 +256,305 @@ function playEngineLine(fen, sans, count) {
   update();
 }
 
-function drawArrows() {
+// Overlay layers on top of the board: engine arrows below, the user's own marks above.
+function overlayLayer(name) {
   const svg = board?.view?.svg;
-  if (!svg) return;
-  let layer = svg.querySelector("g.zhessty-arrows");
-  if (!layer) {
-    layer = document.createElementNS(SVG_NS, "g");
-    layer.setAttribute("class", "zhessty-arrows");
-    layer.setAttribute("pointer-events", "none");
-    layer.setAttribute("aria-hidden", "true");
-    svg.append(layer);
-  } else if (layer !== svg.lastElementChild) {
-    svg.append(layer);
+  if (!svg) return null;
+  let overlay = svg.querySelector("g.zhessty-overlay");
+  if (!overlay) {
+    overlay = document.createElementNS(SVG_NS, "g");
+    overlay.setAttribute("class", "zhessty-overlay");
+    overlay.setAttribute("pointer-events", "none");
+    overlay.setAttribute("aria-hidden", "true");
+    for (const layer of ["zhessty-arrows", "zhessty-marks"]) {
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", layer);
+      overlay.append(g);
+    }
   }
+  if (overlay !== svg.lastElementChild) svg.append(overlay);   // the board may redraw underneath
+  return overlay.querySelector(`g.${name}`);
+}
+
+function squareCenter(square) {
+  const rect = board?.view?.svg?.querySelector(`rect[data-square="${square}"]`);
+  if (!rect) return null;
+  const size = Number(rect.getAttribute("width"));
+  return { x: Number(rect.getAttribute("x")) + size / 2, y: Number(rect.getAttribute("y")) + size / 2, size };
+}
+
+function svgEl(name, attrs) {
+  const el = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+  return el;
+}
+
+function drawArrows() {
+  const layer = overlayLayer("zhessty-arrows");
+  if (!layer) return;
   layer.replaceChildren();
+  drawMarks();
   if (!arrowsOn || !liveOn || !game || !lastLines || lastLines.fen !== game.fen() || lastLines.depth < 8) return;
-  const center = square => {
-    const rect = svg.querySelector(`rect[data-square="${square}"]`);
-    if (!rect) return null;
-    const size = Number(rect.getAttribute("width"));
-    return {
-      x: Number(rect.getAttribute("x")) + size / 2,
-      y: Number(rect.getAttribute("y")) + size / 2,
-      size,
-    };
-  };
   const specs = arrowSpecs(lastLines.lines, game.turn()).sort((a, b) => a.weight - b.weight);
   for (const spec of specs) {
-    const from = center(spec.from);
-    const to = center(spec.to);
+    const from = squareCenter(spec.from);
+    const to = squareCenter(spec.to);
     if (!from || !to) continue;
-    const polygon = document.createElementNS(SVG_NS, "polygon");
-    polygon.setAttribute("points", arrowPolygon(from.x, from.y, to.x, to.y, spec.width * from.size, from.size));
-    polygon.setAttribute("fill", spec.color);
-    polygon.setAttribute("fill-opacity", spec.opacity.toFixed(2));
-    layer.append(polygon);
+    layer.append(svgEl("polygon", {
+      points: arrowPolygon(from.x, from.y, to.x, to.y, spec.width * from.size, from.size),
+      ...engineArrowStyle(spec.color, spec.opacity, engineStyle),
+    }));
   }
+}
+
+function appendUserArrow(layer, from, to, color, opacity = 0.92) {
+  const a = squareCenter(from);
+  if (!a || !squareCenter(to)) return;
+  const shape = userArrowShape(from, to, sq => squareCenter(sq), a.size);
+  const points = shape.points.map(p => p.join(",")).join(" ");
+  const fill = MARK_FILL[color] || MARK_FILL.G;
+  const group = svgEl("g", { opacity, class: "user-arrow" });
+  group.append(
+    svgEl("polyline", { points, fill: "none", stroke: "#fff", "stroke-width": shape.width + 3.5, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    svgEl("polygon", { points: shape.head, fill: "#fff", stroke: "#fff", "stroke-width": 3.5, "stroke-linejoin": "round" }),
+    svgEl("polyline", { points, fill: "none", stroke: fill, "stroke-width": shape.width, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    svgEl("polygon", { points: shape.head, fill }),
+  );
+  layer.append(group);
+}
+
+function appendUserRing(layer, square, color, opacity = 0.95) {
+  const c = squareCenter(square);
+  if (!c) return;
+  const r = c.size * 0.43;
+  const group = svgEl("g", { opacity, class: "user-ring" });
+  group.append(
+    svgEl("circle", { cx: c.x, cy: c.y, r, fill: "none", stroke: "#fff", "stroke-width": c.size * 0.12 }),
+    svgEl("circle", { cx: c.x, cy: c.y, r, fill: "none", stroke: MARK_FILL[color] || MARK_FILL.G, "stroke-width": c.size * 0.075 }),
+  );
+  layer.append(group);
+}
+
+function drawMarks(preview = null) {
+  const layer = overlayLayer("zhessty-marks");
+  if (!layer) return;
+  layer.replaceChildren();
+  if ($("play").hidden) return;
+  const marks = getNode(currentNodeId)?.marks;
+  if (marksOn && marks) {
+    for (const s of marks.squares) appendUserRing(layer, s.square, s.color);
+    for (const a of marks.arrows) appendUserArrow(layer, a.from, a.to, a.color);
+  }
+  if (preview) {
+    if (preview.to && preview.to !== preview.from) appendUserArrow(layer, preview.from, preview.to, preview.color, 0.55);
+    else appendUserRing(layer, preview.from, preview.color, 0.55);
+  }
+}
+
+// ---- Symbols: one move glyph and one position glyph per move ----
+const MOVE_NAGS = [1, 2, 3, 4, 5, 6, 7];
+const POSITION_NAGS = [10, 13, 14, 15, 16, 17, 18, 19];
+
+function glyphText(node) {
+  const nags = node.nags || [];
+  const move = nags.filter(n => MOVE_NAGS.includes(n)).map(n => NAG_TO_GLYPH[n]).join("");
+  const pos = nags.filter(n => !MOVE_NAGS.includes(n)).map(n => NAG_TO_GLYPH[n] || `$${n}`).join(" ");
+  return move + (pos ? ` ${pos}` : "");
+}
+
+function renderNagBar() {
+  const node = getNode(currentNodeId);
+  for (const button of document.querySelectorAll("button.nag")) {
+    button.disabled = !node?.san;
+    button.setAttribute("aria-pressed", String(!!node?.nags?.includes(Number(button.dataset.nag))));
+  }
+}
+
+function toggleNag(nag) {
+  const node = getNode(currentNodeId);
+  if (!node?.san) return;
+  const group = MOVE_NAGS.includes(nag) ? MOVE_NAGS : POSITION_NAGS;
+  const had = node.nags?.includes(nag);
+  const rest = (node.nags || []).filter(n => !group.includes(n));
+  const next = had ? rest : [...rest, nag].sort((a, b) => a - b);
+  if (next.length) node.nags = next; else delete node.nags;
+  renderNagBar();
+  renderMoves();
+  updateSaveState();
+}
+
+// ---- Import PGN: paste or pick a file, choose a game, add it at the selected position ----
+let importGames = [];
+
+function importPlan() {
+  const game = importGames[Number($("import-game").value) || 0];
+  if (!game || !startFen) return null;
+  const here = replayLine(startFen, pathToNode(tree, currentNodeId)).fen();
+  const at = findPosition(game, here)[0];
+  if (at) return { game, source: subtreeFrom(at.node), targetId: currentNodeId, where: at.path.length ? `after ${lastMoveLabel(at.fen, at.path.at(-1))}` : "from its start" };
+  if (currentNodeId !== "root") {
+    const atStart = findPosition(game, startFen)[0];
+    if (atStart) return { game, source: subtreeFrom(atStart.node), targetId: "root", where: "at the study's starting position" };
+  }
+  return { game, source: null };
+}
+
+// "3. Bb5" or "3... Nc6": the move that led to `fen`.
+function lastMoveLabel(fen, san) {
+  const [, turn, , , , number] = fen.split(" ");
+  return turn === "b" ? `${number}. ${san}` : `${Number(number) - 1}... ${san}`;
+}
+
+function refreshImport() {
+  const info = $("import-info");
+  const apply = $("import-apply");
+  apply.disabled = true;
+  info.classList.remove("error");
+  if (!importGames.length) { info.textContent = $("import-text").value.trim() ? "No games found in this text." : info.dataset.idle; return; }
+  const plan = importPlan();
+  const errors = plan.game.errors.length ? ` Note: ${plan.game.errors[0]}` : "";
+  if (!plan.source) {
+    info.classList.add("error");
+    info.textContent = `This game never reaches the selected position or the study's start, so it can't be attached here.${errors}`;
+    return;
+  }
+  const probe = structuredClone(tree);
+  const added = mergeTree(probe, plan.targetId, plan.source);
+  info.textContent = added
+    ? `The game reaches this position ${plan.where}. ${added} move${added === 1 ? "" : "s"} will be added, with comments, symbols and arrows.${errors}`
+    : `Everything in this game from here is already in your study.${errors}`;
+  apply.disabled = !added;
+}
+
+function loadImportText(text) {
+  try { importGames = parsePgn(text).filter(g => g.moveCount || g.tree.comment); } catch { importGames = []; }
+  const select = $("import-game");
+  const here = startFen ? replayLine(startFen, pathToNode(tree, currentNodeId)).fen() : "";
+  const options = importGames.slice(0, 500).map((g, i) => {
+    const reaches = here && i < 300 && findPosition(g, here).length;
+    return new Option(`${reaches ? "✓ " : ""}${gameLabel(g, i)}`, String(i));
+  });
+  select.replaceChildren(...options);
+  select.hidden = importGames.length < 2;
+  const firstMatch = options.findIndex(o => o.text.startsWith("✓ "));
+  select.value = String(Math.max(0, firstMatch));
+  refreshImport();
+}
+
+function applyImport() {
+  const plan = importPlan();
+  if (!plan?.source) return;
+  const added = mergeTree(tree, plan.targetId, plan.source);
+  rebuildIndex();
+  update();
+  $("import").hidden = true;
+  status(`Imported ${added} move${added === 1 ? "" : "s"} ${plan.where}. Save to keep them.`);
+}
+
+// ---- The user's own marks: drawing, list with notes, controls ----
+
+function squareAt(clientX, clientY) {
+  for (const rect of board?.view?.svg?.querySelectorAll("rect[data-square]") || []) {
+    const box = rect.getBoundingClientRect();
+    if (clientX >= box.left && clientX < box.right && clientY >= box.top && clientY < box.bottom) return rect.getAttribute("data-square");
+  }
+  return null;
+}
+
+function commitMark(from, to, color) {
+  const node = getNode(currentNodeId);
+  if (!node) return;
+  const marks = from === to ? toggleSquare(node.marks, from, color) : toggleArrow(node.marks, from, to, color);
+  if (isEmptyMarks(marks)) delete node.marks; else node.marks = marks;
+  if (!marksOn) setMarksOn(true);                        // a new mark should be visible
+  afterMarksChanged();
+}
+
+function afterMarksChanged() {
+  drawMarks();
+  renderMarksList();
+  renderMoves();
+  updateSaveState();
+}
+
+function renderMarksList() {
+  const host = $("marks-list");
+  if (!host) return;
+  host.replaceChildren();
+  const node = getNode(currentNodeId);
+  const marks = node?.marks;
+  $("marks-clear").disabled = !marks;
+  if (!marks) {
+    const empty = document.createElement("p");
+    empty.className = "hint marks-empty";
+    empty.textContent = "No marks on this position yet.";
+    host.append(empty);
+    return;
+  }
+  const items = [
+    ...marks.arrows.map(a => ({ key: a.from + a.to, label: `${a.from} → ${a.to}`, color: a.color, note: a.note || "" })),
+    ...marks.squares.map(s => ({ key: s.square, label: `○ ${s.square}`, color: s.color, note: s.note || "" })),
+  ];
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className = "mark-row";
+    const swatch = document.createElement("span");
+    swatch.className = "mark-swatch";
+    swatch.style.background = MARK_FILL[item.color];
+    swatch.title = MARK_COLOR_NAMES[item.color];
+    const label = document.createElement("span");
+    label.className = "mark-label";
+    label.textContent = item.label;
+    const note = document.createElement("input");
+    note.className = "mark-note";
+    note.placeholder = "Note (optional)";
+    note.value = item.note;
+    note.setAttribute("aria-label", `Note on ${item.label}`);
+    note.addEventListener("input", () => {
+      const current = getNode(currentNodeId);
+      if (!current?.marks) return;
+      current.marks = setMarkNote(current.marks, item.key, note.value);
+      renderMoves();
+      updateSaveState();
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary mark-remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Remove ${item.label}`);
+    remove.addEventListener("click", () => {
+      const current = getNode(currentNodeId);
+      if (!current?.marks) return;
+      const marks = item.key.length === 4
+        ? toggleArrow(current.marks, item.key.slice(0, 2), item.key.slice(2), item.color)
+        : toggleSquare(current.marks, item.key, item.color);
+      if (isEmptyMarks(marks)) delete current.marks; else current.marks = marks;
+      afterMarksChanged();
+    });
+    row.append(swatch, label, note, remove);
+    host.append(row);
+  }
+}
+
+function setMarkColor(color) {
+  markColor = color;
+  remember("zhessty-mark-color", color);
+  for (const button of document.querySelectorAll(".mark-color")) button.setAttribute("aria-checked", String(button.dataset.color === color));
+}
+
+function setMarksOn(on) {
+  marksOn = on;
+  remember("zhessty-marks", on ? "on" : "off");
+  $("marks-toggle").checked = on;
+  drawMarks();
+}
+
+function setDrawMode(on) {
+  drawMode = on;
+  $("draw-mode").setAttribute("aria-pressed", String(on));
+  $("board").classList.toggle("drawing", on);
+  if (on && board?.isMoveInputEnabled()) board.disableMoveInput();
+  if (!on) update();
 }
 
 function setLiveButton() {
@@ -478,14 +757,14 @@ function renderMoves() {
       const moveId = node.id;
       move.type = "button";
       move.className = "notation-move";
-      move.textContent = node.san + (node.comment ? " ·" : "");
+      move.textContent = node.san + glyphText(node) + (node.comment ? " ·" : "") + (node.marks ? " ↗" : "");
       const grade = grades.get(node.id);
       const gradeText = grade
         ? `${grade.verdict}${grade.verdict === "Top" ? "" : ` (${grade.loss >= 100000 ? "decisive" : `${grade.loss}cp`}) — top choice ${grade.bestSan || "—"}`}`
         : "";
       if (grade) move.classList.add("graded", `grade-${grade.verdict.toLowerCase()}`);
-      move.title = [gradeText, node.comment].filter(Boolean).join("\n");
-      move.setAttribute("aria-label", `${color === "w" ? "White" : "Black"} ${node.san}, move ${number}${grade ? `, ${grade.verdict}` : ""}${node.comment ? ", commented" : ""}`);
+      move.title = [gradeText, (node.nags || []).map(n => NAG_NAMES[n]).filter(Boolean).join(", "), node.comment].filter(Boolean).join("\n");
+      move.setAttribute("aria-label", `${color === "w" ? "White" : "Black"} ${node.san}, move ${number}${grade ? `, ${grade.verdict}` : ""}${node.comment ? ", commented" : ""}${node.marks ? ", with board marks" : ""}`);
       move.setAttribute("aria-current", String(currentNodeId === moveId));
       move.addEventListener("click", () => goToNode(moveId));
       row.append(move);
@@ -982,4 +1261,78 @@ $("edit").addEventListener("click", () => {
   enableSetupInput();
   status("Edit the starting position. Changing the FEN will start a new move tree.");
 });
+// Drawing marks: right-drag for an arrow, right-click for a circle; in Draw mode the left button does the same.
+const boardHost = $("board");
+boardHost.addEventListener("contextmenu", event => { if (!$("play").hidden) event.preventDefault(); });
+const startDraw = event => {
+  if ($("play").hidden || !game) return;
+  const button = event.button ?? 0;
+  if (!(button === 2 || (drawMode && button === 0))) return;
+  const square = squareAt(event.clientX, event.clientY);
+  if (!square) return;
+  event.preventDefault();
+  event.stopPropagation();
+  drag = { from: square, to: square, color: colorFromModifiers(event, markColor) };
+  drawMarks(drag);
+};
+const moveDraw = event => {
+  if (!drag) return;
+  const square = squareAt(event.clientX, event.clientY);
+  if (square && square !== drag.to) { drag.to = square; drawMarks(drag); }
+};
+const endDraw = event => {
+  if (!drag) return;
+  const done = drag;
+  drag = null;
+  const square = event.type === "mouseleave" ? null : squareAt(event.clientX, event.clientY);
+  if (square) commitMark(done.from, square, done.color);
+  else drawMarks();
+};
+boardHost.addEventListener("mousedown", startDraw, true);
+boardHost.addEventListener("mousemove", moveDraw, true);
+window.addEventListener("mouseup", endDraw, true);
+boardHost.addEventListener("mouseleave", event => { if (drag && event.buttons === 0) endDraw(event); });
+for (const button of document.querySelectorAll(".mark-color")) button.addEventListener("click", () => setMarkColor(button.dataset.color));
+setMarkColor(markColor);
+$("marks-toggle").checked = marksOn;
+$("marks-toggle").addEventListener("change", () => setMarksOn($("marks-toggle").checked));
+$("draw-mode").addEventListener("click", () => setDrawMode(!drawMode));
+$("marks-clear").addEventListener("click", () => {
+  const node = getNode(currentNodeId);
+  if (!node?.marks) return;
+  delete node.marks;
+  afterMarksChanged();
+  status("Marks on this position cleared. Save to keep the change.");
+});
+$("engine-style").value = engineStyle;
+$("engine-style").addEventListener("change", () => {
+  engineStyle = $("engine-style").value === "filled" ? "filled" : "outline";
+  remember("zhessty-engine-style", engineStyle);
+  drawArrows();
+});
+document.addEventListener("keydown", event => {
+  if ($("play").hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.target.closest?.("input, textarea, select")) return;
+  const index = ["1", "2", "3", "4"].indexOf(event.key);
+  if (index >= 0) setMarkColor(MARK_COLORS[index]);
+  else if (event.key === "d") setDrawMode(!drawMode);
+});
+
+for (const button of document.querySelectorAll("button.nag")) button.addEventListener("click", () => toggleNag(Number(button.dataset.nag)));
+$("import-info").dataset.idle = $("import-info").textContent;
+$("import-open").addEventListener("click", () => { $("import").hidden = false; $("import-text").focus(); refreshImport(); });
+$("import-close").addEventListener("click", () => { $("import").hidden = true; });
+let importTimer = null;
+$("import-text").addEventListener("input", () => { clearTimeout(importTimer); importTimer = setTimeout(() => loadImportText($("import-text").value), 250); });
+$("import-file").addEventListener("change", async () => {
+  const file = $("import-file").files?.[0];
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { $("import-info").textContent = "That file is larger than 20 MB."; return; }
+  const text = await file.text();
+  $("import-text").value = text.length > 200000 ? `${text.slice(0, 200000)}\n…` : text;
+  loadImportText(text);
+});
+$("import-game").addEventListener("change", refreshImport);
+$("import-apply").addEventListener("click", applyImport);
+
 window.parent.postMessage({ source: "zhessty-panel", token: panelToken, action: "ready" }, "*");

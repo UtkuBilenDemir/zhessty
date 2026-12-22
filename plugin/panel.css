@@ -123,3 +123,41 @@ select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radi
 .editor .hint { margin:8px 0 0; }
 #board.placing svg { cursor:copy; }
 #board.erasing svg { cursor:not-allowed; }
+
+/* Symbols (NAGs) */
+.nag-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:6px 0 2px; }
+.nag-bar .kicker { width:100%; }
+.nag-group { display:flex; flex-wrap:wrap; gap:3px; }
+button.nag { min-width:28px; padding:3px 6px; font-size:12px; }
+.move-glyph { margin-left:2px; font-weight:700; }
+/* Import */
+.import { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); }
+.import[hidden] { display:none; }
+.import textarea { margin:8px 0 6px; font-family:'JetBrains Mono',monospace; font-size:10px; }
+.import input[type=file] { padding:4px; font-size:11px; }
+.import select { margin-top:6px; }
+#import-apply { width:100%; margin-top:6px; }
+#import-info.error { color:var(--danger); }
+
+/* My marks */
+#marks-bar { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); }
+.marks-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.marks-heading label.check { margin:0; }
+.marks-tools { display:flex; align-items:center; gap:8px; margin:8px 0 6px; flex-wrap:wrap; }
+.mark-colors { display:flex; gap:6px; }
+.mark-color { width:24px; height:24px; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #bbb; }
+.mark-color[data-color="G"] { background:#2f9e44; } .mark-color[data-color="R"] { background:#d6342c; }
+.mark-color[data-color="Y"] { background:#e0a800; } .mark-color[data-color="B"] { background:#1f6fd1; }
+.mark-color[aria-checked="true"] { box-shadow:0 0 0 2px #111; }
+.marks-tools button.secondary { padding:5px 9px; font-size:11px; }
+#marks-list { display:grid; gap:4px; }
+.mark-row { display:grid; grid-template-columns:12px 64px minmax(0,1fr) 28px; align-items:center; gap:6px; }
+.mark-swatch { width:12px; height:12px; border-radius:50%; }
+.mark-label { font-size:11px; font-variant-numeric:tabular-nums; }
+.mark-note { padding:4px 6px; font-size:11px; }
+.mark-remove { padding:2px 0; font-size:13px; }
+.marks-empty { margin:2px 0; }
+#board.drawing svg { cursor:crosshair; }
+.engine-arrow-options { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.engine-arrow-options label.check { margin:0; white-space:nowrap; }
+.engine-arrow-options select { width:auto; padding:4px 6px; }

@@ -129,7 +129,7 @@ test("PGN export carries the FEN, variations and comments", () => {
   assert.ok(pgn.includes(`[FEN "${startFen}"]`));
   assert.ok(pgn.includes('[ZhesstyAnnotation "ABCDEFGH"]'));
   assert.ok(pgn.includes('[ZhesstyAnnotationComment "book note"]'));
-  assert.ok(pgn.includes("1. e4 {push now} (1. d4) e5"));
+  assert.ok(pgn.includes("1. e4 {push now} (1. d4) 1... e5"), "after a comment or variation the Black move repeats its number");
   const loaded = new Chess();
   loaded.loadPgn(pgn);
   assert.deepEqual(loaded.history(), ["e4", "e5"]);

@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { isEmptyMarks, marksToPgnComment, mergeMarks, normalizeMarks } from "./marks.mjs";
 
 // An image records pieces, not turn, castling history or en passant. The side
 // to move and the castling rights that still exist are chosen by the user.
@@ -165,6 +166,14 @@ function normalizeNode(node, chess, isRoot, seen) {
     chess.move(node.san);
   }
   node.comment = typeof node.comment === "string" ? node.comment : "";
+  if (node.marks !== undefined) {
+    const marks = normalizeMarks(node.marks);
+    if (isEmptyMarks(marks)) delete node.marks; else node.marks = marks;
+  }
+  if (node.nags !== undefined) {
+    const nags = Array.isArray(node.nags) ? [...new Set(node.nags.map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 256))] : [];
+    if (nags.length && !isRoot) node.nags = nags; else delete node.nags;
+  }
   if (!Array.isArray(node.children)) node.children = [];
   for (const child of node.children) normalizeNode(child, new Chess(chess.fen()), false, seen);
   return node;
@@ -364,21 +373,25 @@ export function investigationToPgn({ startFen, tree, annotationKey = "", attachm
       const prefix = turn === "w" ? `${number}. ` : first || !afterWhite ? `${number}... ` : "";
       const before = new Chess(game.fen());
       game.move(main.san);
-      out.push(prefix + main.san);
+      out.push(prefix + main.san + (main.nags?.length ? ` ${main.nags.map(n => `$${n}`).join(" ")}` : ""));
       const comment = pgnCommentText(main.comment);
       if (comment) out.push(`{${comment}}`);
+      const marks = marksToPgnComment(main.marks);
+      if (marks) out.push(`{${marks}}`);
       for (const alternative of node.children.slice(1)) {
         out.push(`(${sequence({ children: [alternative] }, before)})`);
       }
       node = main;
       first = false;
-      afterWhite = turn === "w";
+      // A comment or a variation interrupts the move text: the next Black move repeats its number.
+      afterWhite = turn === "w" && out[out.length - 1].startsWith(prefix + main.san) && !out[out.length - 1].includes("{");
     }
     return out.join(" ");
   };
   const rootComment = pgnCommentText(tree.comment);
   const annotationNote = pgnCommentText(annotationComment);
-  const moveText = [annotationNote ? `{Annotation: ${annotationNote}}` : "", rootComment ? `{${rootComment}}` : "", sequence(tree, new Chess(canonicalFen))]
+  const rootMarks = marksToPgnComment(tree.marks);
+  const moveText = [annotationNote ? `{Annotation: ${annotationNote}}` : "", rootComment ? `{${rootComment}}` : "", rootMarks ? `{${rootMarks}}` : "", sequence(tree, new Chess(canonicalFen))]
     .filter(Boolean)
     .join(" ");
   const date = (savedAt || new Date().toISOString()).slice(0, 10).replace(/-/g, ".");
@@ -398,4 +411,42 @@ export function investigationToPgn({ startFen, tree, annotationKey = "", attachm
   headers.push(`[Source "${sourceLabel ? pgnHeaderValue(sourceLabel) : `PDF page ${pgnHeaderValue(page)}`}"]`);
   if (annotationNote) headers.push(`[ZhesstyAnnotationComment "${pgnHeaderValue(annotationNote)}"]`);
   return `${headers.join("\n")}\n\n${moveText} *\n`;
+}
+
+/**
+ * Merge another tree (e.g. an imported game from this position on) into `tree` at node `targetId`.
+ * Matching moves are joined (comments appended if different, marks and NAGs combined); new moves
+ * get fresh ids. Returns the number of moves added.
+ */
+export function mergeTree(tree, targetId, source) {
+  const ids = new Set();
+  const index = new Map();
+  const stack = [tree];
+  while (stack.length) {
+    const node = stack.pop();
+    ids.add(node.id);
+    index.set(node.id, node);
+    stack.push(...(node.children || []));
+  }
+  const target = index.get(targetId);
+  if (!target) throw new Error("Investigation node does not exist.");
+  let max = 0;
+  for (const id of ids) { const m = /^n(\d+)$/.exec(id); if (m) max = Math.max(max, Number(m[1])); }
+  const freshId = () => { let id; do { id = `n${++max}`; } while (ids.has(id)); ids.add(id); return id; };
+  let added = 0;
+  const joinInto = (into, from) => {
+    if (from.comment && !into.comment.split(" | ").includes(from.comment)) into.comment = into.comment ? `${into.comment} | ${from.comment}` : from.comment;
+    if (from.marks) into.marks = into.marks ? mergeMarks(into.marks, from.marks) : normalizeMarks(from.marks);
+    if (from.nags?.length && into.san) into.nags = [...new Set([...(into.nags || []), ...from.nags])];
+    for (const child of from.children || []) {
+      const same = into.children.find(c => c.san === child.san);
+      if (same) { joinInto(same, child); continue; }
+      const copy = { id: freshId(), san: child.san, comment: "", children: [] };
+      added += 1;
+      into.children.push(copy);
+      joinInto(copy, child);
+    }
+  };
+  joinInto(target, source);
+  return added;
 }
